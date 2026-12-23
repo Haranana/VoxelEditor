@@ -1,8 +1,8 @@
 import { Vector3 } from "../../math/vector/vector3.ts";
 import { clamp, degreeToRadians, fequal, mod, type Axis } from "../../math/utils.ts";
 import { Vector2 } from "../../math/vector/vector2.ts";
-import { faceDirectionToVector, getFirstVoxelOnRay, getVoxelsOnRay, marqueeSelectRectangle, vectorToFaceDirection } from "../../voxel-engine/voxel-ray-caster.ts";
-import { Matrices3, Matrices4 } from "../../math/matrix/matrix-utils.ts";
+import { getFirstVoxelOnRay, getVoxelsOnRay, marqueeSelectRectangle } from "../../voxel-engine/voxel-ray-caster.ts";
+import { Matrices4 } from "../../math/matrix/matrix-utils.ts";
 import { Vectors } from "../../math/vector/vector-utils.ts";
 import { Plane } from "../../math/geometry/plane.ts";
 import { Spaces } from "../../math/geometry/space-utils.ts";
@@ -25,11 +25,11 @@ import { Renderer } from "../../render-engine/renderer.ts";
 import { SceneContextCreator } from "../scene/scene-context-creator.ts";
 import { Voxel } from "../../voxel-engine/voxel-types/voxel.ts";
 import { getNormalFromAxis, getNormalOfPlaneWithAxis } from "../../math/geometry/plane-utils.ts";
-import { Matrix4 } from "../../math/matrix/matrix4.ts";
 
-/*
-    CoreController is Responsible for communication from UI to Voxel Engine, Render Engine and Domain
-*/
+
+
+// CoreController is Responsible for communication from UI to Voxel Engine, Render Engine and Domain
+
 
 type SelectSession = {
     startCoords: Vector3 | null, //if select session uses screen coordinates then ignore z parameter
@@ -158,7 +158,7 @@ export class CoreController{
                 );
 
                 const renderContext =
-                    SceneContextCreator.createRenderContext(scene, resolution, this.editorView);
+                    SceneContextCreator.createRenderContext(scene, resolution);
 
                 const sceneRenderableObjects =
                     SceneContextCreator.collectRenderableObject(scene, resolution, this.editorView);
@@ -1052,48 +1052,6 @@ export class CoreController{
         return out;
     }
 
-    //returns distance (in Model space of given object) beetwen two scree space points alongside chosen axis    
-    #getDistanceBeetwenScreenPoints(begSs: Vector2, endSs: Vector2, object: VoxelObject, axis: Axis, canvasSize: Vector2 ): Vector3{
-        
-        let errorOut: Vector3 = new Vector3(0,0,0);
-        const camera = this.scene?.getActiveCamera();
-        if(!this.initialized || !camera){
-            console.error(`Couldn't calculate distance beetwen screen points - scene is not properly initialized`)
-            return errorOut;
-        }
-
-        const objectBBoxCenter = object.getBoundingBoxCenter();
-        
-        const projection = camera.getProjectionMatrix(canvasSize);
-        const view = camera.getCameraView();
-        const transform = Matrices4.transform(object.getTransform());
-
-        const sessionBegRayBeg: Vector3  = Spaces.screenToModel(begSs, canvasSize, 0,1, projection, view, transform)
-        const sessionBegRayEnd: Vector3  = Spaces.screenToModel(begSs, canvasSize, 1,1, projection, view, transform)
-        const sessionBegRayDir: Vector3  = sessionBegRayEnd.subVector(sessionBegRayBeg);
-        const sessionBegRay: Ray = new Ray(sessionBegRayBeg, sessionBegRayDir);
-
-        const sessionEndRayBeg: Vector3  = Spaces.screenToModel(endSs, canvasSize, 0,1, projection, view, transform)
-        const sessionEndRayEnd: Vector3  = Spaces.screenToModel(endSs, canvasSize, 1,1, projection, view, transform)
-        const sessionEndRayDir: Vector3  = sessionEndRayEnd.subVector(sessionEndRayBeg);
-        const sessionEndRay: Ray = new Ray(sessionEndRayBeg, sessionEndRayDir);        
-
-        const moveAxisPlaneNormal: Vector3 = getNormalOfPlaneWithAxis(axis, sessionBegRayDir);
-        const moveAxisPlane = new Plane(moveAxisPlaneNormal, objectBBoxCenter);
-
-        const begMs = IntersectionTests.planeRayIntersection(sessionBegRay, moveAxisPlane);
-        const endMs = IntersectionTests.planeRayIntersection(sessionEndRay, moveAxisPlane);
-
-        // This should never happen but safeguard if any ray is parallel to move axis  plane
-        if(!begMs || !endMs){
-            console.error(`Couldn't calculate distance beetwen points - ray is parralel to the plane`)   
-            return errorOut;
-        }
-
-        const begToEndMsVector = endMs.subVector(begMs);
-        return begToEndMsVector;
-    }
-
     finalizeVoxelsMove(){
         if(!this.initialized || !this.scene || !this.scene.getActiveVoxelObject()) {
             return
@@ -1493,7 +1451,7 @@ async #onPointerDownObjectView(
         }
     }
 
-    async #onPointerDownSceneView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerDownSceneView(pointerPos: Vector2, canvasSize: Vector2, _: Scene, __: Camera){
         const pickingInteractionId = await this.readIdTexture!(pointerPos);
         //const rayCastResults = getFirstVoxelOnRay(camera, pointerPos, voxelObject, canvasSize, Matrices4.transform(voxelObject.getTransform()), camera.getProjectionMatrix(canvasSize), camera.getCameraView(), lastEmpty , hitOnExit);        
         //const hitVoxel : Vector3 | null = rayCastResults? rayCastResults.voxelCoords: null;
@@ -1504,7 +1462,7 @@ async #onPointerDownObjectView(
         }
     }
 
-    async #onPointerDownRenderView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerDownRenderView(_: Vector2, __: Vector2, ___: Scene, ____: Camera){
 
     }
 
@@ -1726,7 +1684,7 @@ async #onPointerDownObjectView(
         }
     }
 
-    async #onPointerMoveRenderView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerMoveRenderView(_: Vector2, __: Vector2, ___: Scene, ____: Camera){
 
     }
 
@@ -1910,7 +1868,7 @@ async #onPointerDownObjectView(
         this.renderScene();
     }
 
-    async #onPointerUpSceneView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerUpSceneView(_: Vector2, __: Vector2, ___: Scene, ____: Camera){
         if(!this.initialized){
             return;
         }
@@ -1925,7 +1883,7 @@ async #onPointerDownObjectView(
         }        
     }
 
-    async #onPointerUpRenderView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerUpRenderView(_: Vector2, __: Vector2, ___: Scene, ____: Camera){
 
     }
 

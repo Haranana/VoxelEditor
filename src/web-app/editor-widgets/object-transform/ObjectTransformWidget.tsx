@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState} from "react";
+import { useContext, useState} from "react";
 import { ExpandableRow } from "../expendable-row/ExpendableRow";
 import { ChevronDownIcon, ChevronRightIcon } from "@heroicons/react/16/solid";
 import './object-transform-widget.css'
@@ -7,9 +7,7 @@ import MdiLockOutline from "../../icons/MdiLockOutline";
 import MdiLockOpenVariantOutline from "../../icons/MdiLockOpenVariantOutline";
 import { ControllerContext } from "../../../app-core/core-controller/core-controller-context";
 import { MutableNumberField } from "../mutable-number-field/MutableNumberField";
-import type { ProjectionType } from "../../../app-core/scene-objects/camera/camera";
 import { Vector3 } from "../../../math/vector/vector3";
-import { Vectors } from "../../../math/vector/vector-utils";
 import { degreeToRadians, radiansToDegrees } from "../../../math/utils";
 
 export type ObjectTransformProps = {

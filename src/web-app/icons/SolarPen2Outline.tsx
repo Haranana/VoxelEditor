@@ -1,4 +1,4 @@
-import React, {type SVGProps } from 'react'
+import {type SVGProps } from 'react'
 
 export function SolarPen2Outline(props: SVGProps<SVGSVGElement>) {
   return (

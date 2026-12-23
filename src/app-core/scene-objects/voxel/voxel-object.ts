@@ -1,4 +1,4 @@
-import { clamp, degreeToRadians, fequal, gridPosToOffset } from "../../../math/utils";
+import { clamp, fequal, gridPosToOffset } from "../../../math/utils";
 import { Vector3 } from "../../../math/vector/vector3";
 import { Vector4 } from "../../../math/vector/vector4";
 import type { ChunkableVoxelFormat} from "../../../voxel-engine/voxel-formats/voxel-format";
@@ -11,7 +11,6 @@ import { VoxelObjectRenderablesManager } from "./voxel-object-renderables-manage
 import { VoxelObjectGhostVoxels } from "./voxel-object-ghost-voxels";
 import { VoxelObjectSelectedArea } from "./voxel-object-selected-area";
 import { VoxelEngineConfig } from "../../../voxel-engine/engine-config/voxel-engine-config";
-import type { Matrix4 } from "../../../math/matrix/matrix4";
 
 
 export type SelectedAreaType = "static" | "dynamic";
@@ -777,7 +776,7 @@ export class VoxelObject extends SceneObject{
     clearGhostVoxels(): number{
         const voxelsSpareList = this.#ghostVoxels.getAll()
         const out = voxelsSpareList.size;
-        voxelsSpareList.forEach((v,gridPosStr)=>{
+        voxelsSpareList.forEach((_,gridPosStr)=>{
             voxelsSpareList.delete(gridPosStr);
             const modifiedChunkPos = this.gridPosToChunkPos(Vector3.fromString(gridPosStr));
             this.#onVoxelsChange(modifiedChunkPos);
@@ -798,7 +797,7 @@ export class VoxelObject extends SceneObject{
         }
 
         const ghostVoxelsList = this.#ghostVoxels.getAll();
-        ghostVoxelsList.forEach((v, gridPosStr)=>{
+        ghostVoxelsList.forEach((_, gridPosStr)=>{
             const gridPosMoved = Vector3.fromString(gridPosStr).addVector(refinedDelta);
             if(!this.voxelExists(gridPosMoved)){
                 out = false;

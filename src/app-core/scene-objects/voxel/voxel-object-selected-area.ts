@@ -1,4 +1,4 @@
-import { clamp, gridOffsetToPos } from "../../../math/utils";
+import { gridOffsetToPos } from "../../../math/utils";
 import { Vector3 } from "../../../math/vector/vector3";
 import { Vector4 } from "../../../math/vector/vector4";
 import { BitSet } from "../../classes/Bitset";

@@ -1,5 +1,5 @@
 export type Mesh = {
-    vertices: Float32Array,
+    vertices: Float32Array<ArrayBuffer>,
     /*
         topology, stripIndexFormat, cullmode, frontface
     */
@@ -8,7 +8,7 @@ export type Mesh = {
         depthWrite, depthCompare
     */
     depthStencilState: GPUDepthStencilState,
-    indices: Uint32Array,
+    indices: Uint32Array<ArrayBuffer>,
     layout: VertexLayout,
 }
 

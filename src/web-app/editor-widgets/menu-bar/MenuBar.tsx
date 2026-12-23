@@ -1,16 +1,17 @@
 import "./menu-bar.css";
-import { CheckboxItem, Content, Item, ItemIndicator, Menu, Portal, RadioGroup, RadioItem, Root, Separator, Sub, SubContent, SubTrigger, Trigger } from "@radix-ui/react-menubar";
-import { CheckIcon, ChevronRightIcon, PlayCircleIcon } from "@heroicons/react/16/solid";
-import { useState } from "react";
+import {Content, Item, Menu, Portal, Root, Separator, Sub, SubContent, SubTrigger, Trigger } from "@radix-ui/react-menubar";
+import {ChevronRightIcon } from "@heroicons/react/16/solid";
 
-const RADIO_ITEMS = ["Andy", "Benoît", "Luis"];
-const CHECK_ITEMS = ["Always Show Bookmarks Bar", "Always Show Full URLs"];
+//const RADIO_ITEMS = ["Andy", "Benoît", "Luis"];
+//const CHECK_ITEMS = ["Always Show Bookmarks Bar", "Always Show Full URLs"];
 
 export default function Menubar(){
+	/*
 	const [checkedSelection, setCheckedSelection] = useState([
 		CHECK_ITEMS[1],
 	]);
 	const [radioSelection, setRadioSelection] = useState(RADIO_ITEMS[2]);
+	*/
 
 	return (
 		<Root className="MenubarRoot">

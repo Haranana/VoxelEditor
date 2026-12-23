@@ -2,13 +2,11 @@
 import { Vector2 } from "../../math/vector/vector2";
 import { Vector3 } from "../../math/vector/vector3";
 import { RenderableObject} from "../../render-engine/renderableObjects/renderableObject";
-import { screenObjectShader, worldObjectGridShader, worldObjectShader } from "../../render-engine/shaders/base-shaders";
+import { screenObjectShader, worldObjectGridShader } from "../../render-engine/shaders/base-shaders";
 import { Shader } from "../../render-engine/shaders/shader";
 import { CameraShaderResources, GizmoCameraShaderResources, ScreenObjectShaderResources, ViewportShaderResources, WorldObjectShaderResources } from "../../render-engine/shaders/shader-resource";
-import type { Camera } from "../scene-objects/camera/camera";
 import { generateAxisBorderMesh, generateCameraControllsGizmoMesh, generateMoveGizmoMesh, generateRotateGizmoMesh, generateScaleGizmoMesh } from "./scene-objects-mesh-generator";
 import { getDefaultScreenTransform, RenderableSceneObject, type ScreenOverlayTransform, type WorldObjectTransform } from "../scene-objects/sceneObject";
-import { radiansToDegrees } from "../../math/utils";
 
 /*
     Static class responsible for storing and creating
@@ -41,7 +39,7 @@ export class SceneObjectsManager{
         return out;
     }
 
-    getCameraControllGizmoRo(c: Camera): RenderableObject{
+    getCameraControllGizmoRo(): RenderableObject{
         //console.log(`[getCameraControllGizmoRo] pitch|yaw: ${radiansToDegrees(c.pitch)}|${radiansToDegrees(c.yaw)}`)
         let out = this.#cameraControllGizmo.renderableObject;
         if(!out){

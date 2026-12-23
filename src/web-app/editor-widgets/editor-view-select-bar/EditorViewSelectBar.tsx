@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { ControllerContext } from "../../../app-core/core-controller/core-controller-context";
 import type { EditorView } from "../../../app-core/core-controller/core-controller";
 import './editor-view-select-bar.css'

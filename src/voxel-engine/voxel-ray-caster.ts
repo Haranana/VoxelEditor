@@ -68,7 +68,7 @@ export function getFirstVoxelOnRay(_: Camera,
                             pointSs: Vector2, 
                             obj: VoxelObject,
                             canvasSize: Vector2,
-                            objectTransformMatrix: Matrix4,  
+                            __: Matrix4,  
                             ndcProjectionMatrix: Matrix4, 
                             cameraViewMatrix: Matrix4,
                             lastEmpty: boolean = true,
@@ -91,8 +91,7 @@ export function getFirstVoxelOnRay(_: Camera,
     const pointFarMsPersp : Vector3 = new Vector3(pointFarMs.x/pointFarMs.w, pointFarMs.y/pointFarMs.w, pointFarMs.z/pointFarMs.w);
 
     const rayDirection: Vector3 = pointFarMsPersp.subVector(pointNearMsPersp).normalize();
-    const rayOrigin: Vector3 = pointNearMsPersp;
-    const voxelSize: Vector3 = obj.getVoxelSize(); 
+    const rayOrigin: Vector3 = pointNearMsPersp; 
     const ray: Ray = new Ray(rayOrigin, rayDirection);
 
     let currentRayT: number = 0;

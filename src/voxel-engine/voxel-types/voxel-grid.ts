@@ -254,11 +254,7 @@ export class VoxelBrickGrid<T extends Voxel>{
         const nextBrickIdFromPosition = new Map<GridPosition, BrickID>();
         const nextBrickIdsFromHash = new Map<BrickHash, BrickID[]>();
 
-        let nextBrickId = 0;
-
-        const brickBytesPerVoxel = this.voxelByteStride;
-
-        const oldBytesPerVoxel = this.voxelByteStride;
+        let nextBrickId = 0;        
 
         for (let brickX = 0; brickX < nextBricksAmount.x; brickX++) {
             for (let brickY = 0; brickY < nextBricksAmount.y; brickY++) {

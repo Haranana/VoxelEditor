@@ -24,7 +24,7 @@ export class SceneContextCreator{
     static readonly modelViewDistLight1: DistantLight = new DistantLight(new Vector3(0.53,-0.53,0.53));
     static readonly modelViewDistLight2: DistantLight = new DistantLight(new Vector3(-0.53,-0.53,-1));
 
-    private static collectObjectViewRenderableObjects(scene: Scene, canvasSize: Vector2, camera: Camera): RenderableObject[]{
+    private static collectObjectViewRenderableObjects(scene: Scene, canvasSize: Vector2, _: Camera): RenderableObject[]{
         
         const out: RenderableObject[] = [];
         const isSelectedVoxelObject = (obj: SceneObject) =>{
@@ -88,7 +88,7 @@ export class SceneContextCreator{
 
 
             if(scene.sceneGizmosRenderOptions.cameraControllGizmo){
-                const newRenderableObject = scene.sceneObjectsManager.getCameraControllGizmoRo(camera);
+                const newRenderableObject = scene.sceneObjectsManager.getCameraControllGizmoRo();
                 out.push(newRenderableObject);
             }else{
             }
@@ -104,8 +104,6 @@ export class SceneContextCreator{
                     
                     //getRoGizmoRo only needs ro for its transform, so here any chunk ro can be sent
                     const anchor = Vectors.vector3To2(gizmoPositionNdc);
-                    const rotation = selectedVo.getTransform().rotation;
-                    const scale = selectedVo.getTransform().scale;
                     const gizmoTransform ={
                         anchor,
                         scale: new Vector3(1,1,1),
@@ -157,7 +155,6 @@ export class SceneContextCreator{
                                     camera.getCameraView(), camera.getProjectionMatrix(canvasSize) );
             const anchor = Vectors.vector3To2(gizmoPositionNdc);
             const rotation = selectedVo.getTransform().rotation;
-            const scale = selectedVo.getTransform().scale;
             const gizmoAnchorRotationTransform ={
                 anchor,
                 scale: new Vector3(1,1,1),
@@ -198,14 +195,14 @@ export class SceneContextCreator{
         }    
 
         if(scene.sceneGizmosRenderOptions.cameraControllGizmo){
-            const newRenderableObject = scene.sceneObjectsManager.getCameraControllGizmoRo(camera);
+            const newRenderableObject = scene.sceneObjectsManager.getCameraControllGizmoRo();
             out.push(newRenderableObject);
         }        
         
         return out;
     }
 
-    private static collectRenderViewRenderableObjects(scene: Scene, canvasSize: Vector2, camera: Camera): RenderableObject[]{
+    private static collectRenderViewRenderableObjects(_: Scene, __: Vector2, ___: Camera): RenderableObject[]{
         return []
     }
 
@@ -236,7 +233,7 @@ export class SceneContextCreator{
     }
 
     // returns null if for whatever reason context could not be created
-    public static createRenderContext(scene: Scene, canvasSize: Vector2, editorView: EditorView): (RenderContext | null){
+    public static createRenderContext(scene: Scene, canvasSize: Vector2): (RenderContext | null){
         const camera = scene.getActiveCamera();
         const resolution = canvasSize;
         if(!camera){

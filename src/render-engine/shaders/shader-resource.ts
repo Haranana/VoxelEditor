@@ -1,10 +1,10 @@
-import { getSizeAndAlignmentOfUnsizedArrayElement, makeShaderDataDefinitions, makeStructuredView, type ShaderDataDefinitions, type StructuredView, type VariableDefinition } from "webgpu-utils"
+import { getSizeAndAlignmentOfUnsizedArrayElement, makeShaderDataDefinitions, makeStructuredView, type StructuredView } from "webgpu-utils"
 import type { RenderableObject } from "../renderableObjects/renderableObject"
 import type { RenderContext } from "../renderer"
 import { Matrices4, PerspectiveMatrices } from "../../math/matrix/matrix-utils"
 import { degreeToRadians } from "../../math/utils"
 import { Vector3 } from "../../math/vector/vector3"
-import { Vector2 } from "../../math/vector/vector2"
+
 import type { Matrix4 } from "../../math/matrix/matrix4"
 import type { ProjectionType } from "../../app-core/scene-objects/camera/camera"
 

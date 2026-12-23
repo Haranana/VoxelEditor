@@ -8,7 +8,7 @@
     cursor: pointer;
 }
 
-.SelectToolsWidget > .ExpandableRowChildrenWrapper >{
+.SelectToolsWidget > .ExpandableRowChildrenWrapper {
     display: flex;
     flex-direction: column;
     justify-content: center;

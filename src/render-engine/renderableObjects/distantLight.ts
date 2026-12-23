@@ -1,5 +1,4 @@
 import { Vector3 } from "../../math/vector/vector3";
-import { Vector4 } from "../../math/vector/vector4";
 
 //in lambert direction refers to direction of light source from the scene in [-1,1]
 // eg. (1,0,1) -> +X, 0Y, +Z, so the light comes from front right corner

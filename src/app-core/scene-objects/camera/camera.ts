@@ -1,6 +1,5 @@
 import { Matrices4, PerspectiveMatrices } from "../../../math/matrix/matrix-utils";
 import type { Matrix4 } from "../../../math/matrix/matrix4";
-import { degreeToRadians } from "../../../math/utils";
 import type { Vector2 } from "../../../math/vector/vector2";
 import { Vector3 } from "../../../math/vector/vector3";
 import { SceneObject, type WorldObjectTransform } from "../sceneObject";

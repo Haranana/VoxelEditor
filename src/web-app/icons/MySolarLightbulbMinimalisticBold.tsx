@@ -1,7 +1,6 @@
-import React from 'react'
 import type { SVGProps } from 'react'
 
-export function MySolarLightbulbMinimalisticBold(props: SVGProps<SVGSVGElement>) {
+export function MySolarLightbulbMinimalisticBold(_: SVGProps<SVGSVGElement>) {
   return (
 <svg width="1em" height="1em" version="1.1" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
  {/* Icon from Solar by 480 Design - https://creativecommons.org/licenses/by/4.0/ */}

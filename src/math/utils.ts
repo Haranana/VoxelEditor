@@ -1,4 +1,3 @@
-import { Vector2 } from "./vector/vector2";
 import { Vector3 } from "./vector/vector3";
 
 export function degreeToRadians(d: number){

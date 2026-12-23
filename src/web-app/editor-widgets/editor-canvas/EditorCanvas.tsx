@@ -1,8 +1,6 @@
 import {  useContext, useEffect, useRef, type RefObject } from "react";
-import type { Renderer } from "../../../render-engine/renderer";
 import { ControllerContext } from "../../../app-core/core-controller/core-controller-context";
 import { Vector2 } from "../../../math/vector/vector2";
-import type { Scene } from "../../../app-core/scene/scene";
 
 export type EditorCanvasProps = {
     canvasRef: RefObject<HTMLCanvasElement | null>;

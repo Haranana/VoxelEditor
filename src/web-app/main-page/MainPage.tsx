@@ -28,20 +28,24 @@ export default function MainPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   //states for updating widgets when controller changes data
-  const [cameraPropertiesVersion, setCameraPropertiesVersion] = useState<number>(0);
+  
+  const [_, setCameraPropertiesVersion] = useState<number>(0);
   function onCameraUpdated(){
     setCameraPropertiesVersion(prev=>prev+1);
   }
 
-  const [selectToolsPropertiesVersion, setSelectToolsPropertiesVersion] = useState<number>(0);
+  const [__, setSelectToolsPropertiesVersion] = useState<number>(0);
+  /*
   function onSelectToolsUpdated(){
     setSelectToolsPropertiesVersion(prev=>prev+1);
-  }
+  }*/
 
-  const [editToolsPropertiesVersion, setEditToolsPropertiesVersion] = useState<number>(0);
+  const [___, setEditToolsPropertiesVersion] = useState<number>(0);
+  /*
   function onEditToolsUpdated(){
     setEditToolsPropertiesVersion(prev=>prev+1);
-  }
+  }*/
+    
  
   const controllerInitialized = useRef<boolean>(false);  
   useEffect(()=>{
@@ -293,9 +297,10 @@ export default function MainPage() {
 
   //Scene properties
   const [scenePropertiesVersion, setScenePropertiesVersion] = useState<number>(0);
+  /*
   function onScenePropertiesUpdated(){
     setScenePropertiesVersion(prev=>prev+1);
-  }
+  }*/
   const [isScenePropertiesWidgetOpen, setIsScenePropertiesWidgetOpen] = useState<boolean>(false);
 
 
@@ -311,7 +316,7 @@ export default function MainPage() {
   version={sceneListWidgetVersion} onValueChange={()=>setSceneListWidgetVersion(prev=>prev+1)}
   />
   
-  const [colorPaletteVersion, setColorPaletteVersion] = useState<number>(0);
+  const [colorPaletteVersion, ____] = useState<number>(0);
   function onColorPaletteChanged(){
     setScenePropertiesVersion(prev=>prev+1);
   }

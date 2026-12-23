@@ -1,9 +1,3 @@
-import { getPickingInteractionId } from "../../app-core/picking/picking-interactions"
-
-
-
-
-
 export const shaderViewportResourceCode: string = 
 `
     struct ShaderViewportResource{

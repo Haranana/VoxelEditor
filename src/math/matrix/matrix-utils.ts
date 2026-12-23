@@ -1,7 +1,7 @@
 import type { WorldTransform } from "../../render-engine/renderableObjects/renderableObject";
 import {type Mat3, Matrix3 } from "../matrix/matrix3";
 import {type Mat4, Matrix4 } from "../matrix/matrix4";
-import { degreeToRadians, fequal } from "../utils";
+import { fequal } from "../utils";
 import type { Vector2 } from "../vector/vector2";
 import {Vector3 } from "../vector/vector3";
 

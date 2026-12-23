@@ -1,4 +1,3 @@
-import React from 'react'
 import type { SVGProps } from 'react'
 
 export function SolarBoxMinimalisticLinear(props: SVGProps<SVGSVGElement>) {

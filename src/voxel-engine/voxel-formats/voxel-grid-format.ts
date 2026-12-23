@@ -3,7 +3,7 @@ import { VoxelEngineConfig } from "../engine-config/voxel-engine-config";
 import { Voxel } from "../voxel-types/voxel";
 import { baseVoxelCodec } from "../voxel-types/voxel-codec";
 import { VoxelBrickGrid } from "../voxel-types/voxel-grid";
-import { ChunkableVoxelFormat, SetChunkableVoxelResult, SetVoxelResult } from "./voxel-format";
+import { ChunkableVoxelFormat, SetChunkableVoxelResult } from "./voxel-format";
 
 export class VoxelGridFormat extends ChunkableVoxelFormat<Voxel>{
     static readonly defaultGridSize: Vector3 = new Vector3(32,32,32);

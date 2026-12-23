@@ -1,4 +1,3 @@
-
 export class BitSet {
     #data: Uint32Array;
     #size: number;
