@@ -1149,117 +1149,267 @@ export class CoreController{
         return removed;
     }
 
+    // returns true if any detected any picking interactions that can be handled
+    // false otherwise
     async handleEditorViewCanvasPickingInteraction(pickingInteraction: PickingInteraction, clickPos: Vector2){
         if(pickingInteraction==='CameraGizmoPosX'){
             this.centerCameraAtPositiveX();
+            return true;
         }else if(pickingInteraction==='CameraGizmoNegX'){
             this.centerCameraAtNegativeX();
+            return true;
         }else if(pickingInteraction==='CameraGizmoPosY'){
             this.centerCameraAtPositiveY();
+            return true;
         }else if(pickingInteraction==='CameraGizmoNegY'){
             this.centerCameraAtNegativeY();
+            return true;
         }else if(pickingInteraction==='CameraGizmoPosZ'){
             this.centerCameraAtPositiveZ();
+            return true;
         }else if(pickingInteraction==='CameraGizmoNegZ'){
             this.centerCameraAtNegativeZ();
+            return true;
         }else if(pickingInteraction==='MoveGizmoX'){
-            this.startVoxelsMoveSession(clickPos, "X");      
+            this.startVoxelsMoveSession(clickPos, "X");
+            return true;      
         }else if(pickingInteraction==='MoveGizmoY'){
-            this.startVoxelsMoveSession(clickPos, "Y");    
+            this.startVoxelsMoveSession(clickPos, "Y");
+            return true;    
         }else if(pickingInteraction==='MoveGizmoZ'){
-            this.startVoxelsMoveSession(clickPos, "Z");    
+            this.startVoxelsMoveSession(clickPos, "Z");
+            return true;    
+        }else{
+            return false;
         }
     }
 
-    async #onPointerDownObjectView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
-        const voxelObject = scene.getActiveVoxelObject();
-        if(!voxelObject) return;        
-        
-        this.finalizeVoxelsMove();
-        const pickingInteractionId = await this.readIdTexture!(pointerPos);
+async #onPointerDownObjectView(
+    pointerPos: Vector2,
+    canvasSize: Vector2,
+    scene: Scene,
+    camera: Camera
+) {
+    const voxelObject = scene.getActiveVoxelObject();
+    if (!voxelObject) return;
 
-        const lastEmpty = this.editMode === "Add";
-        const hitOnExit = true;
-        
-        const mvp = camera.getProjectionMatrix(canvasSize).multMatrix(Matrices4.transform(voxelObject.getTransform())).multMatrix(camera.getCameraView());
-        const rayCastResults = getFirstVoxelOnRay(camera, pointerPos, voxelObject, canvasSize, Matrices4.transform(voxelObject.getTransform()), camera.getProjectionMatrix(canvasSize), camera.getCameraView(), lastEmpty , hitOnExit);        
-        if(!rayCastResults) return;
+    this.finalizeVoxelsMove();
 
-        const hitVoxel : Vector3 = rayCastResults.voxelCoords;
+    //Picking has priority over voxel raycasting
+    const pickingInteractionId = await this.readIdTexture!(pointerPos);
+    if (pickingInteractionId) {
+        const pickingInteraction = getPickingInteractionFromId(pickingInteractionId);
+        let pickingInteractionRecognized: boolean = false;
+        if (pickingInteraction) {
+            pickingInteractionRecognized = await this.handleEditorViewCanvasPickingInteraction(
+                pickingInteraction,
+                pointerPos
+            );
+            this.resetSelectSession();
+            voxelObject.resetSelectedArea("dynamic");
+        }
+        if(pickingInteractionRecognized){
+            return;
+        }
+    }
 
-        if(pickingInteractionId){
-            const pickingInteraction = getPickingInteractionFromId(pickingInteractionId);
-            if(pickingInteraction){
-                this.handleEditorViewCanvasPickingInteraction(pickingInteraction, pointerPos);
-                this.resetSelectSession();
+    const isBrush =
+        this.editMode === "Add" ||
+        this.editMode === "Paint" ||
+        this.editMode === "Remove";
+
+    const isSelect =
+        this.editMode === "Select" ||
+        this.editMode === "Move";
+
+    const lastEmpty = this.editMode === "Add";
+
+    const rayCastResults = getFirstVoxelOnRay(
+        camera,
+        pointerPos,
+        voxelObject,
+        canvasSize,
+        Matrices4.transform(voxelObject.getTransform()),
+        camera.getProjectionMatrix(canvasSize),
+        camera.getCameraView(),
+        lastEmpty,
+        true
+    );
+
+    if (!rayCastResults){
+        return;
+    }
+    
+    const hitVoxel = rayCastResults.voxelCoords;
+    const hitDirection = rayCastResults.hitDirection;
+    if (!voxelObject.voxelExists(hitVoxel)) return;
+
+    //assumes that object view has default object transform
+    const mvp = camera
+        .getProjectionMatrix(canvasSize)
+        .multMatrix(Matrices4.identity())
+        .multMatrix(camera.getCameraView());
+
+    const isAreaSelection =
+        this.selectMode === "Cube" ||
+        this.selectMode === "Marquee";
+
+
+    // select or move
+    if (isSelect) {
+        voxelObject.resetSelectedArea("static");
+        voxelObject.resetSelectedArea("dynamic");
+
+        if (isAreaSelection) {
+            this.resetSelectSession();
+
+            if (this.selectMode === "Cube") {
+                this.selectSession.startCoords = hitVoxel.copy();
+
+                voxelObject.selectVoxel("dynamic", hitVoxel);
+            } else {
+                this.selectSession.startCoords = new Vector3(
+                    pointerPos.x,
+                    pointerPos.y,
+                    0
+                );
+
+                voxelObject.selectVoxelsByArray(
+                    "dynamic",
+                    getVoxelsOnRay(
+                        pointerPos,
+                        voxelObject,
+                        canvasSize,
+                        mvp,
+                        true
+                    )
+                );
             }
+        } else {
+            if (this.selectMode === "Voxel") {
+                voxelObject.selectVoxel("static", hitVoxel);
+            } else if (this.selectMode === "Face") {
+                voxelObject.selectFace(
+                    hitVoxel,
+                    hitDirection,
+                    "static"
+                );
+            } else if (this.selectMode === "Connected") {
+                voxelObject.selectConnected(hitVoxel, "static");
+            } else if (this.selectMode === "Color") {
+                voxelObject.selectByColor(hitVoxel, "static");
+            }
+        }
+
+        this.renderScene!();
+        return;
+    }
+
+    if (isBrush) {
+        voxelObject.resetSelectedArea("dynamic");
+
+        if (isAreaSelection) {
+            this.resetSelectSession();
+
+            if (this.selectMode === "Cube") {
+                this.selectSession.startCoords = hitVoxel.copy();
+
+                voxelObject.selectVoxel("dynamic", hitVoxel);
+            } else {
+                this.selectSession.startCoords = new Vector3(
+                    pointerPos.x,
+                    pointerPos.y,
+                    0
+                );
+
+                voxelObject.selectVoxelsByArray(
+                    "dynamic",
+                    getVoxelsOnRay(
+                        pointerPos,
+                        voxelObject,
+                        canvasSize,
+                        mvp,
+                        true
+                    )
+                );
+            }
+
+            this.renderScene!();
             return;
         }
 
-        let voxelObjectChanged = false;
-        let selectedAreaChanged = false;        
-        const selectType : "dynamic" | "static" = (this.editMode === "Select" || this.editMode === "Move")? "static" : "dynamic";
-        
-        if(selectType === "static"){
-            selectedAreaChanged = voxelObject.resetSelectedArea("static")!=0;
-            if(this.selectMode == "Voxel"){
-                selectedAreaChanged = voxelObject.selectVoxel("static", hitVoxel) || selectedAreaChanged ;
-            } 
-            else if(this.selectMode == "Face"){
-                selectedAreaChanged = voxelObject.selectFace(hitVoxel, rayCastResults.hitDirection, "static") || selectedAreaChanged;
-            } 
-            else if(this.selectMode=="Connected") {                
-                selectedAreaChanged = voxelObject.selectConnected(hitVoxel, "static") || selectedAreaChanged;                     
+        // Build selection specifically for this click.
+        if (this.editMode === "Add") {
+            if (this.selectMode === "Voxel") {
+                voxelObject.selectVoxel("dynamic", hitVoxel);
+            } else if (this.selectMode === "Face") {
+                voxelObject.selectFace(
+                    hitVoxel,
+                    hitDirection,
+                    "dynamic",
+                    true
+                );
             }
-            else if(this.selectMode=="Color"){
-                selectedAreaChanged = voxelObject.selectByColor(hitVoxel, "static") || selectedAreaChanged;  
-            }
-            else if(this.selectMode=="Cube"){
-                this.resetSelectSession();
-                this.selectSession.startCoords = hitVoxel;                  
-                selectedAreaChanged = voxelObject.selectVoxel("dynamic", hitVoxel);
-            }
-            else if(this.selectMode=="Marquee"){
-                this.resetSelectSession();
-                this.selectSession.startCoords = new Vector3(pointerPos.x,pointerPos.y,0);
-                selectedAreaChanged = voxelObject.selectVoxelsByArray("dynamic" , getVoxelsOnRay(pointerPos, voxelObject, canvasSize, mvp,true)) > 0;
-            }  
-        }else if(selectType === "dynamic" ){ //on dynamic select type selection happened on pointer move, on pointer down does action and restarts select
-                        if(this.selectMode=="Cube"){
-                this.selectSession.startCoords = hitVoxel;  
-                selectedAreaChanged = voxelObject.selectVoxel(selectType, hitVoxel);
-            }
-            else if(this.selectMode=="Marquee"){
-                this.selectSession.startCoords = new Vector3(pointerPos.x,pointerPos.y,0);
-                selectedAreaChanged = voxelObject.selectVoxelsByArray(selectType, getVoxelsOnRay(pointerPos, voxelObject, canvasSize, mvp,true)) >0;
-            }else{
-            
-            if(this.editMode=="Add"){
-                const newVoxel = new Voxel(this.#currentColor);
-                voxelObjectChanged = voxelObject.modifySelectedVoxelsByFunction("dynamic", (_,v)=>v===null? newVoxel: v)!=0;
-                selectedAreaChanged = voxelObject.resetSelectedArea("dynamic")!=0;
-            }else if(this.editMode=="Paint"){
-                const newVoxel = new Voxel(this.#currentColor);
-                voxelObjectChanged = voxelObject.modifySelectedVoxelsByFunction("dynamic", (_,v)=>v!==null? newVoxel : v)!=0;
-                selectedAreaChanged = voxelObject.resetSelectedArea("dynamic")!=0;
-            }else if(this.editMode=="Remove"){
-                voxelObjectChanged = voxelObject.modifySelectedVoxelsByFunction("dynamic", ()=>null)!=0;
-                selectedAreaChanged = voxelObject.resetSelectedArea("dynamic")!=0;
-            }else if(this.editMode=="PickColor"){
-                const pickedColorAsVector = voxelObject.getVoxel(hitVoxel)?.color;
-                if(!pickedColorAsVector) return; //hit voxel is empty
-                const pickedColor: ColorRGB = vector4ToRgb(pickedColorAsVector);
-                this.#colorPalette.setCustomColor(this.#currentColorId, pickedColor);
-                this.setCurrentColor(this.#currentColorId);
+        } else {
+            // Paint and Remove operate only on existing voxels.
+            if (!voxelObject.isVoxelNonEmpty(hitVoxel)) return;
+
+            if (this.selectMode === "Voxel") {
+                voxelObject.selectVoxel("dynamic", hitVoxel);
+            } else if (this.selectMode === "Face") {
+                voxelObject.selectFace(
+                    hitVoxel,
+                    hitDirection,
+                    "dynamic"
+                );
+            } else if (this.selectMode === "Connected") {
+                voxelObject.selectConnected(hitVoxel, "dynamic");
+            } else if (this.selectMode === "Color") {
+                voxelObject.selectByColor(hitVoxel, "dynamic");
             }
         }
-       
+
+        // Apply brush immediately.
+        const newVoxel = new Voxel(this.#currentColor);
+
+        if (this.editMode === "Add") {
+            const tmp = voxelObject.modifySelectedVoxelsByFunction(
+                "dynamic",
+                (_, voxel) => voxel === null ? newVoxel : voxel
+            );
+            console.log(`[CoreController] Added ${tmp} voxels, in posiition: ${rayCastResults.voxelCoords}`)
+        } else if (this.editMode === "Paint") {
+            voxelObject.modifySelectedVoxelsByFunction(
+                "dynamic",
+                (_, voxel) => voxel !== null ? newVoxel : voxel
+            );
+        } else if (this.editMode === "Remove") {
+            voxelObject.modifySelectedVoxelsByFunction(
+                "dynamic",
+                () => null
+            );
         }
-        
-        if(voxelObjectChanged || selectedAreaChanged){
-            this.renderScene!();
-        }
-    }        
+
+        voxelObject.resetSelectedArea("dynamic");
+        this.renderScene();
+        return;
+    }
+
+    if (this.editMode === "PickColor") {
+        const pickedColorAsVector = voxelObject.getVoxel(hitVoxel)?.color;
+
+        if (!pickedColorAsVector) return;
+
+        const pickedColor: ColorRGB = vector4ToRgb(pickedColorAsVector);
+
+        this.#colorPalette.setCustomColor(
+            this.#currentColorId,
+            pickedColor
+        );
+
+        this.setCurrentColor(this.#currentColorId);
+    }
+}       
 
     async handleSceneViewCanvasPickingInteraction(pickingInteractionId: number, clickPos: Vector2, canvasSize: Vector2){
         const pickingInteraction = getPickingInteractionFromId(pickingInteractionId);
@@ -1373,121 +1523,186 @@ export class CoreController{
         }            
     }
 
-    async #onPointerMoveObject(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerMoveObjectView(
+        pointerPos: Vector2,
+        canvasSize: Vector2,
+        scene: Scene,
+        camera: Camera
+    ) {
         const voxelObject = scene.getActiveVoxelObject();
+        if (!voxelObject) return;
+
+        const isAreaSelection =
+            this.selectMode === "Cube" ||
+            this.selectMode === "Marquee";
+
+        const hasAreaSession = this.hasSelectSessionStarted() && isAreaSelection;
         
-        if(!voxelObject) return;
-
-        voxelObject.resetSelectedArea('dynamic');
-
-        
-        if(this.hasVoxelsMoveSessionStarted()){              
-            this.updateVoxelsMoveSession(pointerPos, canvasSize);     
-            this.renderScene!();
-            return;
-        }
-
         const lastEmpty = this.editMode === "Add";
-        const hitOnExit = true;  
 
-        const selectType : "dynamic" | "static" = (this.editMode === "Select" || this.editMode==='Move')? "static" : "dynamic";
-        
-        const mvp = camera.getProjectionMatrix(canvasSize).multMatrix(Matrices4.transform(voxelObject.getTransform())).multMatrix(camera.getCameraView());
-
-        const rayCastResults = getFirstVoxelOnRay(
-            camera, 
-            pointerPos, 
-            voxelObject, canvasSize, 
-            Matrices4.transform(voxelObject.getTransform()), 
-            camera.getProjectionMatrix(canvasSize), 
-            camera.getCameraView(), 
-            lastEmpty , 
-            hitOnExit);
-        if(!rayCastResults){
-            this.resetSelectSession();
+        const mvp = camera
+            .getProjectionMatrix(canvasSize)
+            .multMatrix(Matrices4.transform(voxelObject.getTransform()))
+            .multMatrix(camera.getCameraView());
+            
+        // Move session handling
+        if (this.hasVoxelsMoveSessionStarted()) {
+            this.updateVoxelsMoveSession(pointerPos, canvasSize);
+            this.renderScene!();
             return;
         }
-
-        const hitVoxel : Vector3 = rayCastResults.voxelCoords;
-        const hitDirection: Vector3 = faceDirectionToVector(rayCastResults.hitDirection);    
-
-        let selectedAreaChanged = false;
-        let voxelObjectChanged = false;
-         
-        //marquee select session
-        if(this.hasSelectSessionStarted() && this.selectMode==="Marquee"){
-            //for very small rectangles marqueeSelectRectangle does not work correctly
-            //so instead a single ray is used
-            //if only one dimension is too small some epsilon is added
-            const marqueeMinimalRect = new Vector2(1,1); 
-            const marqueeEpsilon = 1;
-            
+        // Marquee session handling
+        else if (hasAreaSession && this.selectMode === "Marquee") {
             const rectStart = this.selectSession.startCoords!;
-            const rectEnd = pointerPos
-            const rectSize = new Vector2(Math.abs(rectEnd.x - rectStart.x) , Math.abs(rectEnd.y - rectStart.y) )
-            if(rectSize.x < marqueeMinimalRect.x && rectSize.y < marqueeMinimalRect.y){
-                selectedAreaChanged = voxelObject.selectVoxelsByArray("dynamic", getVoxelsOnRay(
-                    Vectors.vector3To2(rectStart),voxelObject,canvasSize,mvp,true
-                )) > 0;
-            }else if(rectSize.x  < marqueeMinimalRect.x){
-                const rectAndPlusEpsilon = new Vector2(rectEnd.x+marqueeEpsilon, rectEnd.y);
-                selectedAreaChanged = voxelObject.selectVoxelsByArray("dynamic", marqueeSelectRectangle(
-                    Vectors.vector3To2(rectStart),rectAndPlusEpsilon,voxelObject,canvasSize,mvp,true
-                )) > 0;
-            }else if(rectSize.y  < marqueeMinimalRect.y){
-                const rectAndPlusEpsilon = new Vector2(rectEnd.x, rectEnd.y + marqueeEpsilon);
-                selectedAreaChanged = voxelObject.selectVoxelsByArray("dynamic", marqueeSelectRectangle(
-                    Vectors.vector3To2(rectStart),rectAndPlusEpsilon,voxelObject,canvasSize,mvp,true
-                )) > 0;
-            }
-            else{
-                selectedAreaChanged = voxelObject.selectVoxelsByArray("dynamic", marqueeSelectRectangle(
-                    Vectors.vector3To2(rectStart),rectEnd,voxelObject,canvasSize,mvp,true
-                )) > 0;
-            }            
-        }
-        else if(this.hasSelectSessionStarted() && this.selectMode==="Cube"){    //cube select session
+            const rectEnd = pointerPos;
 
-            if(this.editMode == "Add"){
-                selectedAreaChanged = voxelObject.selectCube(this.selectSession.startCoords!, hitVoxel, selectType);
-            }else if(this.editMode=="Remove"){
-                selectedAreaChanged = voxelObject.selectCube(this.selectSession.startCoords!, hitVoxel, selectType);
-            }else if(this.editMode=="Paint"){                
-                selectedAreaChanged = voxelObject.selectCube(this.selectSession.startCoords!, hitVoxel, selectType);                
-            }else if(this.editMode=="Select"){               
-                selectedAreaChanged = voxelObject.selectCube(this.selectSession.startCoords!, hitVoxel, "dynamic");  
-            }
-            else if(this.editMode=="Move"){               
-                selectedAreaChanged = voxelObject.selectCube(this.selectSession.startCoords!, hitVoxel, "dynamic");  
-            }
-        }else{            
-            if(this.editMode == "Add"){
-                if(this.selectMode=="Voxel" || this.selectMode=="Cube"){
-                    selectedAreaChanged = voxelObject.selectVoxel(selectType, hitVoxel);
-                }else if(this.selectMode=="Face"){
-                    selectedAreaChanged = voxelObject.selectFace(hitVoxel , vectorToFaceDirection(hitDirection), selectType,true);
-                }
-            }else{
-                if(voxelObject.getVoxel(hitVoxel)){
-                    if(this.selectMode=="Voxel" || this.selectMode=="Cube" || this.selectMode=="Marquee"){
-                        selectedAreaChanged = voxelObject.selectVoxel('dynamic', hitVoxel);
-                    }else if(this.selectMode=="Face"){
-                        selectedAreaChanged = voxelObject.selectFace(hitVoxel , vectorToFaceDirection(hitDirection),'dynamic');
-                    }else if(this.selectMode=="Color"){
-                        selectedAreaChanged = voxelObject.selectByColor(hitVoxel,'dynamic');
-                    }else if(this.selectMode=="Connected"){
-                        selectedAreaChanged = voxelObject.selectConnected(hitVoxel,'dynamic');   
-                    }
-                }
-            }
-        }
+            const rectSize = new Vector2(
+                Math.abs(rectEnd.x - rectStart.x),
+                Math.abs(rectEnd.y - rectStart.y)
+            );
 
-        if(selectedAreaChanged || voxelObjectChanged) {
-            this.renderScene!();
+            const minimalRect = new Vector2(1, 1);
+            const epsilon = 1;
+
+            let selectedVoxels: Vector3[] = [];
+
+            if (  rectSize.x < minimalRect.x && rectSize.y < minimalRect.y) {
+                selectedVoxels = getVoxelsOnRay(
+                    Vectors.vector3To2(rectStart),
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            } else if (rectSize.x < minimalRect.x) {
+                const rectEndWithEpsilon = new Vector2(
+                    rectEnd.x + epsilon,
+                    rectEnd.y
+                );
+
+                selectedVoxels = marqueeSelectRectangle(
+                    Vectors.vector3To2(rectStart),
+                    rectEndWithEpsilon,
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            } else if (rectSize.y < minimalRect.y) {
+                const rectEndWithEpsilon = new Vector2(
+                    rectEnd.x,
+                    rectEnd.y + epsilon
+                );
+
+                selectedVoxels = marqueeSelectRectangle(
+                    Vectors.vector3To2(rectStart),
+                    rectEndWithEpsilon,
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            } else {
+                selectedVoxels = marqueeSelectRectangle(
+                    Vectors.vector3To2(rectStart),
+                    rectEnd,
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            }
+
+            voxelObject.resetSelectedArea("dynamic");
+
+            const changed = voxelObject.selectVoxelsByArray(
+                "dynamic",
+                selectedVoxels
+            );
+
+            if (changed > 0) {
+                this.renderScene!();
+            }
+
+            return;
         }
+        // Cube session handling
+        else if (hasAreaSession && this.selectMode === "Cube") {
+            const rayCastResults = getFirstVoxelOnRay(
+            camera,
+            pointerPos,
+            voxelObject,
+            canvasSize,
+            Matrices4.transform(voxelObject.getTransform()),
+            camera.getProjectionMatrix(canvasSize),
+            camera.getCameraView(),
+            lastEmpty,
+            true
+            );
+
+            if (!rayCastResults) return;
+            const hitVoxel = rayCastResults.voxelCoords;
+
+            if (!voxelObject.voxelExists(hitVoxel)) return;
+
+            const allowEmpty = this.editMode !== "Move";
+
+            const changed = voxelObject.selectCube(
+                this.selectSession.startCoords!,
+                hitVoxel,
+                "dynamic",
+                allowEmpty
+            );
+
+            if (changed) {
+                this.renderScene!();
+            }
+
+            return;
+        }
+        //no session - only updating dynamic select
+        else {
+            voxelObject.resetSelectedArea("dynamic");
+
+            const rayCastResults = getFirstVoxelOnRay(camera, pointerPos, voxelObject, 
+                canvasSize, Matrices4.transform(voxelObject.getTransform()), 
+                camera.getProjectionMatrix(canvasSize), camera.getCameraView(), lastEmpty , true);   
+            const hitVoxel = rayCastResults?.voxelCoords;
+            const hitDirection = rayCastResults?.hitDirection;
+            let changed: boolean = false;
+
+            if(hitVoxel && hitDirection){
+                if (this.selectMode === "Voxel" || this.selectMode === "Cube") {
+                    changed = voxelObject.selectVoxel("dynamic", hitVoxel);
+                } else if (this.selectMode === "Face") {
+                    changed = voxelObject.selectFace(
+                        hitVoxel,
+                        hitDirection,
+                        "dynamic",
+                        lastEmpty 
+                    );
+                    this.renderScene()
+                } else if (this.selectMode === "Connected") {
+                    changed = voxelObject.selectConnected(
+                        hitVoxel,
+                        "dynamic"
+                    );
+                } else if (this.selectMode === "Color") {
+                    changed = voxelObject.selectByColor(
+                        hitVoxel,
+                        "dynamic"
+                    );
+                }
+            }
+
+            if(changed){
+                this.renderScene();
+            }
+            return;
+        }        
     }
 
-    async #onPointerMoveScene(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerMoveSceneView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
         if(!this.initialized){
             return;
         }
@@ -1511,7 +1726,7 @@ export class CoreController{
         }
     }
 
-    async #onPointerMoveRender(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerMoveRenderView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
 
     }
 
@@ -1522,69 +1737,180 @@ export class CoreController{
         if(!initialized || !scene || !camera) return;
         
         if(this.editorView==='object'){
-            this.#onPointerMoveObject(pointerPos, canvasSize, scene, camera);
+            this.#onPointerMoveObjectView(pointerPos, canvasSize, scene, camera);
         }else if(this.editorView==='scene'){
-            this.#onPointerMoveScene(pointerPos, canvasSize, scene, camera);
+            this.#onPointerMoveSceneView(pointerPos, canvasSize, scene, camera);
         }else if(this.editorView==='render'){
-            this.#onPointerMoveRender(pointerPos, canvasSize, scene, camera)
+            this.#onPointerMoveRenderView(pointerPos, canvasSize, scene, camera)
         }   
     }
 
-    async #onPointerUpObject(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerUpObjectView(
+        pointerPos: Vector2,
+        canvasSize: Vector2,
+        scene: Scene,
+        camera: Camera
+    ) {
         const voxelObject = scene.getActiveVoxelObject();
-        if(!voxelObject) return;
-        
-        if(this.hasVoxelsMoveSessionStarted()){
-            this.endVoxelsMoveSession()
-        }        
-        if(this.hasCameraMoveSessionStarted()){
+        if (!voxelObject) return;
+
+        if (this.hasVoxelsMoveSessionStarted()) {
+            this.endVoxelsMoveSession();
+        }
+
+        if (this.hasCameraMoveSessionStarted()) {
             this.resetSelectSession();
-        }       
+            voxelObject.resetSelectedArea("dynamic");
+            return;
+        }
 
-        const selectType : "dynamic" | "static" = this.editMode === "Select"? "static" : "dynamic";       
+        const hasAreaSession =
+            this.hasSelectSessionStarted() &&
+            (this.selectMode === "Cube" || this.selectMode === "Marquee");
+
+        if (!hasAreaSession) {
+            voxelObject.resetSelectedArea("dynamic");
+            this.resetSelectSession();
+            this.handleCanvasPointerMove(pointerPos, canvasSize);
+            this.renderScene!();
+            return;
+        }
+
+        const isBrush =
+            this.editMode === "Add" ||
+            this.editMode === "Paint" ||
+            this.editMode === "Remove";
+
+        const isSelect =
+            this.editMode === "Select" ||
+            this.editMode === "Move";
+
         const lastEmpty = this.editMode === "Add";
-        const hitOnExit = true;   
-        const rayCastResults = getFirstVoxelOnRay(camera, pointerPos, voxelObject, canvasSize, Matrices4.transform(voxelObject.getTransform()), camera.getProjectionMatrix(canvasSize), camera.getCameraView(), lastEmpty , hitOnExit);
-        if(!rayCastResults) return;
 
-        const hitVoxel : Vector3 = rayCastResults.voxelCoords;
 
-        if(this.hasSelectSessionStarted() && this.selectMode==="Cube"){
-            this.selectSession.endCoords = hitVoxel;
-            if(this.selectMode=="Cube"){
-                if(this.editMode=="Add"){
-                    const newVoxel = new Voxel(this.#currentColor);
-                    voxelObject.modifySelectedVoxelsByFunction(selectType, (_,v)=>v===null? newVoxel : v);
-                }else if(this.editMode=="Paint"){
-                    
-                    const newVoxel = new Voxel(this.#currentColor);
-                    voxelObject.modifySelectedVoxelsByFunction(selectType, (_,v)=>v!==null? newVoxel: v);
-                }else if(this.editMode=="Remove"){
-                    voxelObject.modifySelectedVoxelsByFunction(selectType, ()=>null);
-                }else if(this.editMode=="Select"){                    
-                    voxelObject.selectCube(this.selectSession.startCoords!, this.selectSession.endCoords, "static");
-                }else if(this.editMode=='Move'){
-                    voxelObject.selectCube(this.selectSession.startCoords!, this.selectSession.endCoords, "static", false);
+        // Cube select session finalizing
+        if (this.selectMode === "Cube") {
+            const rayCastResults = getFirstVoxelOnRay(
+                camera,
+                pointerPos,
+                voxelObject,
+                canvasSize,
+                Matrices4.transform(voxelObject.getTransform()),
+                camera.getProjectionMatrix(canvasSize),
+                camera.getCameraView(),
+                lastEmpty,
+                true
+            );
+
+            if (rayCastResults) {
+                const hitVoxel = rayCastResults.voxelCoords;
+
+                if (voxelObject.voxelExists(hitVoxel)) {
+                    this.selectSession.endCoords = hitVoxel.copy();
+
+                    voxelObject.selectCube(
+                        this.selectSession.startCoords!,
+                        hitVoxel,
+                        "dynamic",
+                        this.editMode !== "Move"
+                    );
                 }
             }
         }
-        if(this.hasSelectSessionStarted() && this.selectMode==="Marquee"){
-                if(this.editMode=="Paint"){
-                    const newVoxel = new Voxel(this.#currentColor);
-                    voxelObject.modifySelectedVoxelsByFunction(selectType, (_,v)=>v!==null? newVoxel: v);
-                }else if(this.editMode=="Remove"){
-                    voxelObject.modifySelectedVoxelsByFunction(selectType, ()=>null);
-                }else if(this.editMode=="Select"){
-                    voxelObject.copySelectedArea("dynamic" , "static");
-                }
+        // Maqruee select session finalizing
+        else if (this.selectMode === "Marquee") {
+            const rectStart = this.selectSession.startCoords!;
+            const rectEnd = pointerPos;
+
+            const rectSize = new Vector2(
+                Math.abs(rectEnd.x - rectStart.x),
+                Math.abs(rectEnd.y - rectStart.y)
+            );
+
+            const mvp = camera
+                .getProjectionMatrix(canvasSize)
+                .multMatrix(Matrices4.transform(voxelObject.getTransform()))
+                .multMatrix(camera.getCameraView());
+
+            const minimalRect = new Vector2(1, 1);
+            const epsilon = 1;
+
+            let voxels: Vector3[];
+
+            if (rectSize.x < minimalRect.x && rectSize.y < minimalRect.y) {
+                voxels = getVoxelsOnRay(
+                    Vectors.vector3To2(rectStart),
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            } else if (rectSize.x < minimalRect.x) {
+                voxels = marqueeSelectRectangle(
+                    Vectors.vector3To2(rectStart),
+                    new Vector2(rectEnd.x + epsilon, rectEnd.y),
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            } else if (rectSize.y < minimalRect.y) {
+                voxels = marqueeSelectRectangle(
+                    Vectors.vector3To2(rectStart),
+                    new Vector2(rectEnd.x, rectEnd.y + epsilon),
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            } else {
+                voxels = marqueeSelectRectangle(
+                    Vectors.vector3To2(rectStart),
+                    rectEnd,
+                    voxelObject,
+                    canvasSize,
+                    mvp,
+                    true
+                );
+            }
+
+            voxelObject.resetSelectedArea("dynamic");
+            voxelObject.selectVoxelsByArray("dynamic", voxels);
         }
 
+        // No session, performing other edits
+        else if (isSelect) {
+            voxelObject.copySelectedArea("dynamic", "static");
+        } else if (isBrush) {
+            const newVoxel = new Voxel(this.#currentColor);
+
+            if (this.editMode === "Add") {
+                voxelObject.modifySelectedVoxelsByFunction(
+                    "dynamic",
+                    (_, voxel) => voxel === null ? newVoxel : voxel
+                );
+            } else if (this.editMode === "Paint") {
+                voxelObject.modifySelectedVoxelsByFunction(
+                    "dynamic",
+                    (_, voxel) => voxel !== null ? newVoxel : voxel
+                );
+            } else if (this.editMode === "Remove") {
+                voxelObject.modifySelectedVoxelsByFunction(
+                    "dynamic",
+                    () => null
+                );
+            }
+        }
+
+
+        // Cleanup
+        voxelObject.resetSelectedArea("dynamic");
         this.resetSelectSession();
         this.handleCanvasPointerMove(pointerPos, canvasSize);
-        this.renderScene!();      
+        this.renderScene();
     }
 
-    async #onPointerUpScene(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerUpSceneView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
         if(!this.initialized){
             return;
         }
@@ -1599,7 +1925,7 @@ export class CoreController{
         }        
     }
 
-    async #onPointerUpRender(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+    async #onPointerUpRenderView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
 
     }
 
@@ -1610,11 +1936,11 @@ export class CoreController{
         if(!initialized || !scene || !camera) return;
         
         if(this.editorView==='object'){
-            this.#onPointerUpObject(pointerPos, canvasSize, scene, camera);
+            this.#onPointerUpObjectView(pointerPos, canvasSize, scene, camera);
         }else if(this.editorView==='scene'){
-            this.#onPointerUpScene(pointerPos, canvasSize, scene, camera);
+            this.#onPointerUpSceneView(pointerPos, canvasSize, scene, camera);
         }else if(this.editorView==='render'){
-            this.#onPointerUpRender(pointerPos, canvasSize, scene, camera)
+            this.#onPointerUpRenderView(pointerPos, canvasSize, scene, camera)
         }        
     }
 

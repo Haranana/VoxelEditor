@@ -486,6 +486,7 @@ export class VoxelObject extends SceneObject{
         let selectVoxelSuccess = area.addGridPosition(gridPos);
         if(selectVoxelSuccess){
             this.#onSelectedAreaChange(areaType);
+            this.#notifyOfSelectedAreaChange();
         }
         return selectVoxelSuccess;        
     }
