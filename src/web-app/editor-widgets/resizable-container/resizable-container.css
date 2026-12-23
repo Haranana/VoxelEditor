@@ -78,3 +78,44 @@
     bottom: 0;
     right: 0;
 }
+
+
+
+.ResizableContainer {
+    position: relative;
+    overflow: hidden;
+    background: transparent;
+
+    display: flex;
+    flex-direction: column;
+
+    min-width: 0;
+    min-height: 0;
+}
+
+.ResizableContainerVert {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.ResizableContainerTop,
+.ResizableContainerBottom {
+    position: relative;
+    flex: 0 0 auto;
+}
+
+.ResizableContainerHor {
+    position: relative;
+
+    display: flex;
+    flex-direction: row;
+
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
