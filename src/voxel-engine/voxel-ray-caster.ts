@@ -5,9 +5,9 @@ import { Vector3 } from "../math/vector/vector3";
 import { Vector4 } from "../math/vector/vector4";
 import { Ray } from "../math/geometry/ray";
 import { Plane } from "../math/geometry/plane";
-import { planeAABBIntersection } from "../math/geometry/intersection-tests";
 import type { Camera } from "../app-core/scene-objects/camera/camera";
 import { type VoxelObject } from "../app-core/scene-objects/voxel/voxel-object";
+import { IntersectionTests } from "../math/geometry/intersection-tests";
 
 /*
 casts ray from given coordinates (in Model space) onto given voxel object and returns id of first-non empty voxel
@@ -62,6 +62,7 @@ export function vectorToFaceDirection(v: Vector3){
 
 /*
 Assumes that each coordinate of voxel size is the same
+also ignores object transform, assumes that it is used on model view, where world transform is default
 */
 export function getFirstVoxelOnRay(_: Camera, 
                             pointSs: Vector2, 
@@ -76,7 +77,7 @@ export function getFirstVoxelOnRay(_: Camera,
     : {voxelCoords: Vector3, hitDirection: FaceDirection} | null {
     
     const voxelSizeNum = obj.getVoxelSize().x //!!!!!
-    const mvp = ndcProjectionMatrix.multMatrix(cameraViewMatrix).multMatrix(objectTransformMatrix)
+    const mvp = ndcProjectionMatrix.multMatrix(cameraViewMatrix); //.multMatrix(objectTransformMatrix)
     const mvpInversion = mvp.getInversion();
     const EPS = 1e-6;
 
@@ -530,22 +531,22 @@ export function marqueeSelectRectangle(
         voxelMax[${voxelMax}] `)}
         */
         
-        if(planeAABBIntersection(voxelMin, voxelMax, leftPlane) === "outside"){
+        if(IntersectionTests.planeAABBIntersection(voxelMin, voxelMax, leftPlane) === "outside"){
             return false;
         }
-        if(planeAABBIntersection(voxelMin, voxelMax, rightPlane) === "outside"){
+        if(IntersectionTests.planeAABBIntersection(voxelMin, voxelMax, rightPlane) === "outside"){
             return false;
         }
-        if(planeAABBIntersection(voxelMin, voxelMax, topPlane) === "outside"){
+        if(IntersectionTests.planeAABBIntersection(voxelMin, voxelMax, topPlane) === "outside"){
             return false;
         }
-        if(planeAABBIntersection(voxelMin, voxelMax, bottomPlane) === "outside"){
+        if(IntersectionTests.planeAABBIntersection(voxelMin, voxelMax, bottomPlane) === "outside"){
             return false;
         }
-        if(planeAABBIntersection(voxelMin, voxelMax, farPlane) === "outside" ){
+        if(IntersectionTests.planeAABBIntersection(voxelMin, voxelMax, farPlane) === "outside" ){
             return false;
         }
-        if(planeAABBIntersection(voxelMin, voxelMax, nearPlane) === "outside"){
+        if(IntersectionTests.planeAABBIntersection(voxelMin, voxelMax, nearPlane) === "outside"){
             return false;
         }                                        
         return true;

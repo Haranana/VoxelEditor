@@ -72,5 +72,13 @@ export const Spaces = {
         const vWorld = this.cameraToWorld(vCamera, view);
         const vModel = this.worldToModel(vWorld, transform);
         return vModel;
+    },
+
+    screenToWorld(v: Vector2, resolution: Vector2,z: number, w: number, projection: Matrix4, view: Matrix4){
+        const vNdc = this.screenToNdc(v,z, resolution);
+        const vClip = this.ndcToClip(vNdc, w);
+        const vCamera = this.clipToCamera(vClip, projection);
+        const vWorld = this.cameraToWorld(vCamera, view);        
+        return vWorld;
     }
 } as const;

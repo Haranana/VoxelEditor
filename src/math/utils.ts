@@ -43,3 +43,9 @@ export function gridOffsetToPos(gridOffset: number, gridSize: Vector3): Vector3{
 
     return new Vector3(x, y, z);
 }
+
+export type Axis = "X"|"Y"|"Z"; 
+
+export function fequal(n1: number, n2:number, eps: number = 1e-9): boolean {
+        return Math.abs(n1 - n2) <= eps
+}

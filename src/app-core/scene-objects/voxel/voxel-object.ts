@@ -1,4 +1,4 @@
-import { clamp, gridPosToOffset } from "../../../math/utils";
+import { clamp, degreeToRadians, fequal, gridPosToOffset } from "../../../math/utils";
 import { Vector3 } from "../../../math/vector/vector3";
 import { Vector4 } from "../../../math/vector/vector4";
 import type { ChunkableVoxelFormat} from "../../../voxel-engine/voxel-formats/voxel-format";
@@ -11,6 +11,7 @@ import { VoxelObjectRenderablesManager } from "./voxel-object-renderables-manage
 import { VoxelObjectGhostVoxels } from "./voxel-object-ghost-voxels";
 import { VoxelObjectSelectedArea } from "./voxel-object-selected-area";
 import { VoxelEngineConfig } from "../../../voxel-engine/engine-config/voxel-engine-config";
+import type { Matrix4 } from "../../../math/matrix/matrix4";
 
 
 export type SelectedAreaType = "static" | "dynamic";
@@ -75,9 +76,7 @@ export class VoxelObject extends SceneObject{
             this.renderablesManager.clearDynamicSelectedAreaMesh();
         }else if(areaType==='static'){
             this.renderablesManager.clearStaticSelectedAreaMesh();
-        }
-        
-        
+        }                
     }
     
     #notifyOfVoxelsChange(){ 
@@ -104,9 +103,16 @@ export class VoxelObject extends SceneObject{
         this.renderablesManager.setObjectGridRenderableObjectDirty();
     }
 
+    //workaround for gimbal lock, to fix later
     setTransformRotation(r: Vector3){
+        if (fequal(r.y, Math.PI / 2, 1e-6)) {
+            r.y = Math.PI / 2 - 1e-5;
+        }
+        else if (fequal(r.y, -Math.PI / 2, 1e-6)) {
+            r.y = -Math.PI / 2 + 1e-5;
+        }
         this.#transform.rotation = r.copy();
-                this.#onTransformChange();
+        this.#onTransformChange();
         this.#notifyOfTransformChange();
     }
 
@@ -122,7 +128,6 @@ export class VoxelObject extends SceneObject{
 
     getTransformTranslation(){
         return this.#transform.translation.copy();
-
     }
 
     setTransformScale(s: Vector3){

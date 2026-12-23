@@ -40,6 +40,7 @@ export class SceneContextCreator{
             }      
             const objToAdd = obj.renderablesManager.getChunksRenderableObjects(obj);
             objToAdd.forEach(chunk=>{
+                chunk.worldTransform = getDefaultWorldTransform();
                 out.push(chunk);
             })
             
@@ -55,30 +56,32 @@ export class SceneContextCreator{
             if(selectedVo.enabled){
                 if(scene.objectViewEditorOptions.voxelObjectGrid){
                     const newRenderableObject = selectedVo.renderablesManager.getObjectGridRenderableObject(selectedVo);
-                    
+                    newRenderableObject.worldTransform = getDefaultWorldTransform();
                     out.push(newRenderableObject);
                 }
 
                 if(selectedVo.getSelectedVoxelsCount("dynamic") >0 ){                    
                     const selectedObjectSelectedArea = selectedVo.renderablesManager.getDynamicSelectedAreaRenderableObject(selectedVo);
+                    selectedObjectSelectedArea.worldTransform = getDefaultWorldTransform();
                     out.push(selectedObjectSelectedArea);
                 }            
 
                 if(selectedVo.getSelectedVoxelsCount("static") >0){
                     const selectedObjectSelectedArea = selectedVo.renderablesManager.getStaticSelectedAreaRenderableObject(selectedVo);
+                    selectedObjectSelectedArea.worldTransform = getDefaultWorldTransform();
                     out.push(selectedObjectSelectedArea);
                 }
             }     
                    
             if(scene.objectViewEditorOptions.borderGrid){
                 const newRenderableObject = selectedVo.renderablesManager.getBorderGridRenderableObject(selectedVo);
-                
+                newRenderableObject.worldTransform = getDefaultWorldTransform();
                 out.push(newRenderableObject);
             }
 
             if(scene.objectViewEditorOptions.borderOutline){
                 const newRenderableObject = selectedVo.renderablesManager.getBorderOutlineRenderableObject(selectedVo);
-                
+                newRenderableObject.worldTransform = getDefaultWorldTransform();
                 out.push(newRenderableObject);
             }
 
@@ -105,8 +108,8 @@ export class SceneContextCreator{
                     const scale = selectedVo.getTransform().scale;
                     const gizmoTransform ={
                         anchor,
-                        scale,
-                        rotation
+                        scale: new Vector3(1,1,1),
+                        rotation: new Vector3(0,0,0)
                     };                    
                     const newRenderableObject = scene.sceneObjectsManager.getMoveObjectGizmoRo(gizmoTransform);                     
                     //newRenderableObject.screenTransform!.anchor = Vectors.vector3To2(gizmoPositionNdc);
@@ -161,23 +164,29 @@ export class SceneContextCreator{
             const anchor = Vectors.vector3To2(gizmoPositionNdc);
             const rotation = selectedVo.getTransform().rotation;
             const scale = selectedVo.getTransform().scale;
-            const gizmoTransform ={
+            const gizmoAnchorRotationTransform ={
                 anchor,
-                scale,
+                scale: new Vector3(1,1,1),
                 rotation
             };
 
+            const gizmoOnlyAnchorTransform = {
+                anchor,
+                scale: new Vector3(1,1,1),
+                rotation: new Vector3(0,0,0),
+            }
+
             if(scene.sceneGizmosRenderOptions.objectMoveGizmo){
-                const newRenderableObject = scene.sceneObjectsManager.getMoveObjectGizmoRo(gizmoTransform);                     
+                const newRenderableObject = scene.sceneObjectsManager.getMoveObjectGizmoRo(gizmoOnlyAnchorTransform);                     
                 out.push(newRenderableObject);
                 
             }
             if(scene.sceneGizmosRenderOptions.objectResizeGizmo  && selectedRo.length>0){
-                const newRenderableObject = scene.sceneObjectsManager.getScaleObjectGizmoRo(gizmoTransform);
+                const newRenderableObject = scene.sceneObjectsManager.getScaleObjectGizmoRo(gizmoAnchorRotationTransform);
                 out.push(newRenderableObject);
             }
             if(scene.sceneGizmosRenderOptions.objectRotateGizmo && selectedRo.length>0){
-                const newRenderableObject = scene.sceneObjectsManager.getRotateObjectGizmoRo(gizmoTransform);
+                const newRenderableObject = scene.sceneObjectsManager.getRotateObjectGizmoRo(gizmoOnlyAnchorTransform);
                 out.push(newRenderableObject);
             }        
         }    

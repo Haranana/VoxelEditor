@@ -70,6 +70,22 @@ export type Collider = {
 
 }
 
+export function getDefaultWorldTransform(): WorldTransform{
+    return {
+        translation: new Vector3(0,0,0),
+        scale: new Vector3(1,1,1),
+        rotation: new Vector3(0,0,0)
+    } 
+}
+
+export function getDefaultScreenTransform(): ScreenTransform{
+    return {
+        anchor: new Vector2(0,0),
+        scale: new Vector3(1,1,1),
+        rotation: new Vector3(0,0,0)
+    } 
+}
+
 export type WorldTransform = {
     translation: Vector3,
     scale: Vector3,

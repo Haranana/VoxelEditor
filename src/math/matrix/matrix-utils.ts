@@ -1,8 +1,9 @@
 import type { WorldTransform } from "../../render-engine/renderableObjects/renderableObject";
 import {type Mat3, Matrix3 } from "../matrix/matrix3";
 import {type Mat4, Matrix4 } from "../matrix/matrix4";
+import { degreeToRadians, fequal } from "../utils";
 import type { Vector2 } from "../vector/vector2";
-import {type Vector3 } from "../vector/vector3";
+import {Vector3 } from "../vector/vector3";
 
 export const Matrices3 = {
   ndcProjection2D(width: number, height: number): Matrix3{
@@ -84,6 +85,10 @@ export const Matrices4 = {
     return new Matrix4(m);
   },
 
+  getTranslationFromMatrix(m: Matrix4): Vector3{
+    return new Vector3(m.get(0,3), m.get(0,3), m.get(0,3));
+  }, 
+
   scaling(v: Vector3): Matrix4 {
     const m: Mat4 = [
       [v.x, 0, 0, 0],
@@ -94,6 +99,10 @@ export const Matrices4 = {
     return new Matrix4(m);
   },
 
+  getScalingFromMatrix(m: Matrix4): Vector3{
+    return new Vector3(m.get(0,0), m.get(1,1), m.get(2,2));
+  }, 
+
   rotation(angleX: number, angleY: number, angleZ: number): Matrix4 {
     return this.rotationZ(angleZ).multMatrix(this.rotationY(angleY)).multMatrix(this.rotationX(angleX));
   },
@@ -103,6 +112,13 @@ export const Matrices4 = {
     const objectScale : Matrix4 = Matrices4.scaling(t.scale)
     const objectRotation: Matrix4 = Matrices4.rotation(t.rotation.x, t.rotation.y, t.rotation.z)
     return objectTranslation.multMatrix(objectRotation).multMatrix(objectScale);
+  },
+
+  getRotationFromMatrix(m: Matrix4): Vector3{
+    const y = Math.asin(-m.get(2,0));
+    const x = Math.atan2(m.get(2,1) , m.get(2,2))
+    const z = Math.atan2(m.get(1,0), m.get(0,0));
+    return new Vector3(x,y,z);
   },
 
   rotationX(angle: number): Matrix4 {
@@ -117,7 +133,15 @@ export const Matrices4 = {
     return new Matrix4(m);
   },
 
+  //workaround for gimbal lock, fix latee
   rotationY(angle: number): Matrix4 {
+    if (fequal(angle, Math.PI / 2, 1e-6)) {
+        angle = Math.PI / 2 - 1e-5;
+    }
+    else if (fequal(angle, -Math.PI / 2, 1e-6)) {
+        angle = -Math.PI / 2 + 1e-5;
+    }
+
     const c = Math.cos(angle);
     const s = Math.sin(angle);
     const m: Mat4 = [

@@ -1,13 +1,13 @@
 import { Vector3 } from "../../math/vector/vector3.ts";
-import { clamp, degreeToRadians, mod } from "../../math/utils.ts";
+import { clamp, degreeToRadians, fequal, mod, type Axis } from "../../math/utils.ts";
 import { Vector2 } from "../../math/vector/vector2.ts";
 import { faceDirectionToVector, getFirstVoxelOnRay, getVoxelsOnRay, marqueeSelectRectangle, vectorToFaceDirection } from "../../voxel-engine/voxel-ray-caster.ts";
-import { Matrices4 } from "../../math/matrix/matrix-utils.ts";
+import { Matrices3, Matrices4 } from "../../math/matrix/matrix-utils.ts";
 import { Vectors } from "../../math/vector/vector-utils.ts";
 import { Plane } from "../../math/geometry/plane.ts";
 import { Spaces } from "../../math/geometry/space-utils.ts";
 import { Ray } from "../../math/geometry/ray.ts";
-import { planeRayIntersection } from "../../math/geometry/intersection-tests.ts";
+import { IntersectionTests } from "../../math/geometry/intersection-tests.ts";
 import { Scene } from "../scene/scene.ts";
 import { Camera, type ProjectionType } from "../scene-objects/camera/camera.ts";
 import { getSampleCamera } from "../scene-objects/camera/sample-cameras.ts";
@@ -24,6 +24,8 @@ import { AppCoreEvent } from "../events/event.ts";
 import { Renderer } from "../../render-engine/renderer.ts";
 import { SceneContextCreator } from "../scene/scene-context-creator.ts";
 import { Voxel } from "../../voxel-engine/voxel-types/voxel.ts";
+import { getNormalFromAxis, getNormalOfPlaneWithAxis } from "../../math/geometry/plane-utils.ts";
+import { Matrix4 } from "../../math/matrix/matrix4.ts";
 
 /*
     CoreController is Responsible for communication from UI to Voxel Engine, Render Engine and Domain
@@ -95,6 +97,10 @@ export class CoreController{
     
     readIdTexture: ((p: Vector2)=>Promise<(number|undefined)>) | null = null;
     initialized: boolean = false;
+
+    #objectMoveSession: ObjectTransformMoveSession = new ObjectTransformMoveSession();
+    #objectScaleSession: ObjectTransformResizeSession = new ObjectTransformResizeSession();
+    #objectRotateSession: ObjectTransformRotateSession = new ObjectTransformRotateSession();
     
     constructor(){}
 
@@ -988,22 +994,13 @@ export class CoreController{
         return this.voxelsMoveSession.beg!==null;
     }
 
-    getMoveAxisPlaneNormal(axis: "X" | "Y" | "Z", rayDirection: Vector3): Vector3 {
-        const candidates =
-            axis === "X"
-                ? [new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
-                : axis === "Y"
-                    ? [new Vector3(1, 0, 0), new Vector3(0, 0, 1)]
-                    : [new Vector3(1, 0, 0), new Vector3(0, 1, 0)];
-
-        return Math.abs(rayDirection.dotProduct(candidates[0])) >
-            Math.abs(rayDirection.dotProduct(candidates[1])) ? candidates[0] : candidates[1];
-    }
-
+    //calculates distance (in Voxels of currently active voxel object) between two screen space points alongside chosen axis
+    //used for moving selected voxels - uses selected voxels Bbox for creating plane
     getMoveSessionDelta(canvasSize: Vector2, begSs: Vector2, endSs: Vector2, axis: "X" | "Y" | "Z"): Vector3{        
         let out: Vector3 = new Vector3(0,0,0);
                 
-        if(!this.initialized || !this.scene || !this.scene.getActiveVoxelObject() || !this.scene.getActiveCamera() || !this.hasVoxelsMoveSessionStarted()){
+        if(!this.initialized || !this.scene || !this.scene.getActiveVoxelObject() 
+            || !this.scene.getActiveCamera() || !this.hasVoxelsMoveSessionStarted()){
             console.log(`[getMoveSessionDelta] move vector: GENERAL ERROR`);
             return out;        
         }        
@@ -1032,13 +1029,12 @@ export class CoreController{
         const sessionEndRayDir: Vector3  = sessionEndRayEnd.subVector(sessionEndRayBeg);
         const sessionEndRay: Ray = new Ray(sessionEndRayBeg, sessionEndRayDir);        
 
-        const moveAxisPlaneNormal: Vector3 = this.getMoveAxisPlaneNormal(axis, sessionBegRayDir);
+        const moveAxisPlaneNormal: Vector3 = getNormalOfPlaneWithAxis(axis, sessionBegRayDir);
 
         const moveAxisPlane = new Plane(moveAxisPlaneNormal, selectedAreaMiddleMs);
 
-        const begMs = planeRayIntersection(sessionBegRay, moveAxisPlane);
-        const endMs = planeRayIntersection(sessionEndRay, moveAxisPlane);
-
+        const begMs = IntersectionTests.planeRayIntersection(sessionBegRay, moveAxisPlane);
+        const endMs = IntersectionTests.planeRayIntersection(sessionEndRay, moveAxisPlane);
 
         // This should never happen but safeguard if any ray is parallel to move axis  plane
         if(!begMs || !endMs){
@@ -1054,6 +1050,48 @@ export class CoreController{
                         );
         
         return out;
+    }
+
+    //returns distance (in Model space of given object) beetwen two scree space points alongside chosen axis    
+    #getDistanceBeetwenScreenPoints(begSs: Vector2, endSs: Vector2, object: VoxelObject, axis: Axis, canvasSize: Vector2 ): Vector3{
+        
+        let errorOut: Vector3 = new Vector3(0,0,0);
+        const camera = this.scene?.getActiveCamera();
+        if(!this.initialized || !camera){
+            console.error(`Couldn't calculate distance beetwen screen points - scene is not properly initialized`)
+            return errorOut;
+        }
+
+        const objectBBoxCenter = object.getBoundingBoxCenter();
+        
+        const projection = camera.getProjectionMatrix(canvasSize);
+        const view = camera.getCameraView();
+        const transform = Matrices4.transform(object.getTransform());
+
+        const sessionBegRayBeg: Vector3  = Spaces.screenToModel(begSs, canvasSize, 0,1, projection, view, transform)
+        const sessionBegRayEnd: Vector3  = Spaces.screenToModel(begSs, canvasSize, 1,1, projection, view, transform)
+        const sessionBegRayDir: Vector3  = sessionBegRayEnd.subVector(sessionBegRayBeg);
+        const sessionBegRay: Ray = new Ray(sessionBegRayBeg, sessionBegRayDir);
+
+        const sessionEndRayBeg: Vector3  = Spaces.screenToModel(endSs, canvasSize, 0,1, projection, view, transform)
+        const sessionEndRayEnd: Vector3  = Spaces.screenToModel(endSs, canvasSize, 1,1, projection, view, transform)
+        const sessionEndRayDir: Vector3  = sessionEndRayEnd.subVector(sessionEndRayBeg);
+        const sessionEndRay: Ray = new Ray(sessionEndRayBeg, sessionEndRayDir);        
+
+        const moveAxisPlaneNormal: Vector3 = getNormalOfPlaneWithAxis(axis, sessionBegRayDir);
+        const moveAxisPlane = new Plane(moveAxisPlaneNormal, objectBBoxCenter);
+
+        const begMs = IntersectionTests.planeRayIntersection(sessionBegRay, moveAxisPlane);
+        const endMs = IntersectionTests.planeRayIntersection(sessionEndRay, moveAxisPlane);
+
+        // This should never happen but safeguard if any ray is parallel to move axis  plane
+        if(!begMs || !endMs){
+            console.error(`Couldn't calculate distance beetwen points - ray is parralel to the plane`)   
+            return errorOut;
+        }
+
+        const begToEndMsVector = endMs.subVector(begMs);
+        return begToEndMsVector;
     }
 
     finalizeVoxelsMove(){
@@ -1095,7 +1133,7 @@ export class CoreController{
         }
     }
 
-    startVoxelsMoveSession(clickPos: Vector2,hitGridPosition: Vector3, canvasSize: Vector2, moveDirection: "X"|"Y"|"Z"){
+    startVoxelsMoveSession(clickPos: Vector2, moveDirection: "X"|"Y"|"Z"){
         if(!this.initialized || !this.scene || !this.scene.getActiveVoxelObject()) {
             return
         }
@@ -1111,8 +1149,7 @@ export class CoreController{
         return removed;
     }
 
-    async handleCanvasPickingInteraction(pickingInteraction: PickingInteraction, clickPos: Vector2, hitGridPosition: Vector3, canvasSize: Vector2){
-       
+    async handleEditorViewCanvasPickingInteraction(pickingInteraction: PickingInteraction, clickPos: Vector2){
         if(pickingInteraction==='CameraGizmoPosX'){
             this.centerCameraAtPositiveX();
         }else if(pickingInteraction==='CameraGizmoNegX'){
@@ -1126,11 +1163,11 @@ export class CoreController{
         }else if(pickingInteraction==='CameraGizmoNegZ'){
             this.centerCameraAtNegativeZ();
         }else if(pickingInteraction==='MoveGizmoX'){
-            this.startVoxelsMoveSession(clickPos, hitGridPosition, canvasSize, "X");      
+            this.startVoxelsMoveSession(clickPos, "X");      
         }else if(pickingInteraction==='MoveGizmoY'){
-            this.startVoxelsMoveSession(clickPos, hitGridPosition, canvasSize, "Y");    
+            this.startVoxelsMoveSession(clickPos, "Y");    
         }else if(pickingInteraction==='MoveGizmoZ'){
-            this.startVoxelsMoveSession(clickPos, hitGridPosition, canvasSize, "Z");    
+            this.startVoxelsMoveSession(clickPos, "Z");    
         }
     }
 
@@ -1153,7 +1190,7 @@ export class CoreController{
         if(pickingInteractionId){
             const pickingInteraction = getPickingInteractionFromId(pickingInteractionId);
             if(pickingInteraction){
-                this.handleCanvasPickingInteraction(pickingInteraction, pointerPos, hitVoxel, canvasSize);
+                this.handleEditorViewCanvasPickingInteraction(pickingInteraction, pointerPos);
                 this.resetSelectSession();
             }
             return;
@@ -1222,30 +1259,98 @@ export class CoreController{
         if(voxelObjectChanged || selectedAreaChanged){
             this.renderScene!();
         }
+    }        
+
+    async handleSceneViewCanvasPickingInteraction(pickingInteractionId: number, clickPos: Vector2, canvasSize: Vector2){
+        const pickingInteraction = getPickingInteractionFromId(pickingInteractionId);
+        if(!pickingInteraction) return;
+
+        if(pickingInteraction === 'SceneObject'){
+            const clickedSceneObjectSceneId = pickingInteractionIdToSceneId(pickingInteractionId)
+            if(clickedSceneObjectSceneId!=undefined){
+                this.setSceneActiveVo(clickedSceneObjectSceneId);
+            }else{
+                throw Error("clicked scene object has illegal scene id");
+            }
+        }
+        else if(pickingInteraction==='CameraGizmoPosX'){
+            this.centerCameraAtPositiveX();
+        }else if(pickingInteraction==='CameraGizmoNegX'){
+            this.centerCameraAtNegativeX();
+        }else if(pickingInteraction==='CameraGizmoPosY'){
+            this.centerCameraAtPositiveY();
+        }else if(pickingInteraction==='CameraGizmoNegY'){
+            this.centerCameraAtNegativeY();
+        }else if(pickingInteraction==='CameraGizmoPosZ'){
+            this.centerCameraAtPositiveZ();
+        }else if(pickingInteraction==='CameraGizmoNegZ'){
+            this.centerCameraAtNegativeZ();        
+        }else if(pickingInteraction==='MoveGizmoX'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                console.log(`[coreController] starting object move session for axis X`)
+                this.#objectMoveSession.start(clickPos, "X", vo, camera, canvasSize);
+            }                  
+        }else if(pickingInteraction==='MoveGizmoY'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectMoveSession.start(clickPos, "Y", vo, camera, canvasSize);
+            }                       
+        }else if(pickingInteraction==='MoveGizmoZ'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectMoveSession.start(clickPos, "Z", vo, camera, canvasSize);
+            }                         
+        }else if(pickingInteraction==='ResizeGizmoNegX' ||pickingInteraction==='ResizeGizmoPosX'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectScaleSession.start(clickPos, "X", vo, camera, canvasSize);
+            }                         
+        }else if(pickingInteraction==='ResizeGizmoNegY' ||pickingInteraction==='ResizeGizmoPosY'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectScaleSession.start(clickPos, "Y", vo, camera, canvasSize);
+            }                  
+        }else if(pickingInteraction==='ResizeGizmoNegZ' ||pickingInteraction==='ResizeGizmoPosZ'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectScaleSession.start(clickPos, "Z", vo, camera, canvasSize);
+            }                  
+        }else if(pickingInteraction==='RotateGizmoNegX' || pickingInteraction==='RotateGizmoPosX' ){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectRotateSession.start(clickPos, "X", vo, camera, canvasSize);
+            }                  
+        }else if(pickingInteraction==='RotateGizmoNegY' || pickingInteraction==='RotateGizmoPosY'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectRotateSession.start(clickPos, "Y", vo, camera, canvasSize);
+            }                  
+        }else if(pickingInteraction==='RotateGizmoNegZ' || pickingInteraction==='RotateGizmoPosZ'){
+            const vo = this.scene?.getActiveVoxelObject();
+            const camera = this.scene?.getActiveCamera();
+            if(vo && camera){
+                this.#objectRotateSession.start(clickPos, "Z", vo, camera, canvasSize);
+            }                  
+        }
     }
 
     async #onPointerDownSceneView(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
         const pickingInteractionId = await this.readIdTexture!(pointerPos);
+        //const rayCastResults = getFirstVoxelOnRay(camera, pointerPos, voxelObject, canvasSize, Matrices4.transform(voxelObject.getTransform()), camera.getProjectionMatrix(canvasSize), camera.getCameraView(), lastEmpty , hitOnExit);        
+        //const hitVoxel : Vector3 | null = rayCastResults? rayCastResults.voxelCoords: null;
 
         if(pickingInteractionId){
-            const pickingInteraction = getPickingInteractionFromId(pickingInteractionId);
-            if(pickingInteraction){
-                //console.log(`[onPointerDownSceneView] hit : ${pickingInteraction}`)
-                if(pickingInteraction==='SceneObject'){
-                    const clickedSceneObjectSceneId = pickingInteractionIdToSceneId(pickingInteractionId)
-                    if(clickedSceneObjectSceneId!=undefined){
-                        this.setSceneActiveVo(clickedSceneObjectSceneId);
-                    }else{
-                        throw Error("clicked scene object has illegal scene id");
-                    }
-                }
-
-            }else{
-                //console.log(`[onPointerDownSceneView] miss`)
-            }
+            this.handleSceneViewCanvasPickingInteraction(pickingInteractionId, pointerPos, canvasSize )
             return;
-        }else{
-            //console.log(`[onPointerDownSceneView] pickingInteractionId undefined`)
         }
     }
 
@@ -1265,9 +1370,7 @@ export class CoreController{
             this.#onPointerDownSceneView(pointerPos, canvasSize, scene, camera);
         }else if(this.editorView==='render'){
             this.#onPointerDownRenderView(pointerPos, canvasSize, scene, camera);
-        }
-        
-        
+        }            
     }
 
     async #onPointerMoveObject(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
@@ -1385,7 +1488,27 @@ export class CoreController{
     }
 
     async #onPointerMoveScene(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+        if(!this.initialized){
+            return;
+        }
 
+        if(this.#objectMoveSession.hasStarted()){
+            const activeVo = scene.getActiveVoxelObject();
+            if(!activeVo) return;            
+            console.log(`[coreController] updating object move session`)
+            this.#objectMoveSession.update(pointerPos, activeVo, camera, canvasSize);
+            this.renderScene();
+        }else if(this.#objectScaleSession.hasStarted()){
+            const activeVo = scene.getActiveVoxelObject();
+            if(!activeVo) return;                        
+            this.#objectScaleSession.update(pointerPos, activeVo, camera, canvasSize)
+            this.renderScene();
+        }else if(this.#objectRotateSession.hasStarted()){
+            const activeVo = scene.getActiveVoxelObject();
+            if(!activeVo) return;  
+            this.#objectRotateSession.update(pointerPos, activeVo, camera, canvasSize)
+            this.renderScene();
+        }
     }
 
     async #onPointerMoveRender(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
@@ -1462,7 +1585,18 @@ export class CoreController{
     }
 
     async #onPointerUpScene(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
+        if(!this.initialized){
+            return;
+        }
 
+        if(this.#objectMoveSession.hasStarted()){     
+            console.log(`[coreController] ending object move session`)                   
+            this.#objectMoveSession.end();
+        }else if(this.#objectScaleSession.hasStarted()){                                    
+            this.#objectScaleSession.end()
+        }else if(this.#objectRotateSession.hasStarted()){            
+            this.#objectRotateSession.end()
+        }        
     }
 
     async #onPointerUpRender(pointerPos: Vector2, canvasSize: Vector2, scene: Scene, camera: Camera){
@@ -2300,5 +2434,342 @@ export class CoreController{
 
     getEditorView(): EditorView{
         return this.editorView;
+    }
+}
+
+interface SceneObjectTransformSession{
+    start(...args: any[]): void;
+    update(...args: any[]): void;
+    end(...args: any[]): void;
+    hasStarted(): boolean;
+}
+
+class ObjectTransformMoveSession implements SceneObjectTransformSession{
+    #hasStarted: boolean = false;    
+    #pivot: Vector3 | undefined;
+    #plane: Plane | undefined;
+    #axis: Axis | undefined
+    #sessionBegPlanePoint: Vector3|undefined;
+    #initialTranslation: Vector3|undefined;
+
+    start(
+        sessionBegSs: Vector2,
+        axis: Axis,
+        voxelObject: VoxelObject,
+        camera: Camera,
+        canvasSize: Vector2
+    ): void {        
+
+        const pivot = Spaces.modelToWorld(new Vector3(0,0,0), Matrices4.transform(voxelObject.getTransform()));
+        const sessionBegNear = Spaces.screenToWorld(sessionBegSs, canvasSize, 0, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionBegFar = Spaces.screenToWorld(sessionBegSs, canvasSize, 1, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionBegVector = sessionBegFar.subVector(sessionBegNear);
+        const sessionBegDir = sessionBegVector.normalize();
+
+        const axisNormal = getNormalOfPlaneWithAxis(axis, sessionBegDir).normalize();
+        const plane = new Plane(axisNormal, pivot);
+        this.#plane = plane;        
+
+        const sessionBegRay = new Ray(sessionBegNear, sessionBegDir);        
+        const sessionBegPlanePoint = IntersectionTests.planeRayIntersection(sessionBegRay, plane);
+
+        if(sessionBegPlanePoint!==undefined){            
+            this.#hasStarted = true;
+            this.#axis = axis;
+            this.#pivot = pivot;
+            this.#plane = plane;
+            this.#sessionBegPlanePoint = sessionBegPlanePoint;
+            this.#initialTranslation = voxelObject.getTransformTranslation().copy();
+        }else{
+            this.end();
+            return;
+        }
+    }
+
+    update(
+        sessionUpdateSs: Vector2,
+        voxelObject: VoxelObject,
+        camera: Camera,
+        canvasSize: Vector2
+    ): void {
+        if(!this.#hasStarted
+        || !this.#axis
+        || !this.#pivot
+        || !this.#plane
+        || !this.#sessionBegPlanePoint
+        || !this.#initialTranslation){
+            this.end();
+            return;
+        }
+        
+        const axis = this.#axis;
+        const plane = this.#plane;        
+        const sessionBegPlanePoint = this.#sessionBegPlanePoint;        
+        
+        const sessionUpdateNear = Spaces.screenToWorld(sessionUpdateSs, canvasSize, 0, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionUpdateFar = Spaces.screenToWorld(sessionUpdateSs, canvasSize, 1, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionUpdateVector = sessionUpdateFar.subVector(sessionUpdateNear);
+        const sessionUpdateDir = sessionUpdateVector.normalize();
+        const sessionUpdateRay = new Ray(sessionUpdateNear, sessionUpdateDir);
+        const sessionUpdatePlanePoint = IntersectionTests.planeRayIntersection(sessionUpdateRay, plane);  
+        
+        if(sessionUpdatePlanePoint===undefined){
+            this.end();
+            return;
+        }
+
+        const begToUpdateVector = sessionUpdatePlanePoint.subVector(sessionBegPlanePoint);
+        const deltaTranslation = new Vector3(0,0,0);
+        if(axis==="X"){
+            deltaTranslation.x = begToUpdateVector.x;
+        }else if(axis==="Y"){
+            deltaTranslation.y = begToUpdateVector.y;
+        }else if(axis==="Z"){
+            deltaTranslation.z = begToUpdateVector.z;
+        }
+        const newTranslationVector = this.#initialTranslation.addVector(deltaTranslation)
+
+        voxelObject.setTransformTranslation(newTranslationVector);
+    }
+
+    end(): void {
+        this.#hasStarted = false;
+        this.#axis = undefined;
+        this.#pivot = undefined;
+        this.#plane = undefined;
+        this.#sessionBegPlanePoint = undefined;
+        this.#initialTranslation = undefined;
+    }
+
+    hasStarted(): boolean {
+        return this.#hasStarted;
+    }
+}
+
+class ObjectTransformResizeSession implements SceneObjectTransformSession {    
+    #hasStarted: boolean = false;    
+    #pivot: Vector3 | undefined;
+    #plane: Plane | undefined;
+    #axis: Axis | undefined
+    #sessionBegPlanePoint: Vector3|undefined;
+    #initialScale: Vector3|undefined;
+
+    start(
+        sessionBegSs: Vector2,
+        axis: Axis,
+        voxelObject: VoxelObject,
+        camera: Camera,
+        canvasSize: Vector2
+    ): void {        
+        const pivot = new Vector3(0,0,0);
+
+        const sessionBegNear = Spaces.screenToModel(sessionBegSs, canvasSize, 0, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView(), Matrices4.transform(voxelObject.getTransform()));
+        const sessionBegFar = Spaces.screenToModel(sessionBegSs, canvasSize, 1, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView(), Matrices4.transform(voxelObject.getTransform()));
+        const sessionBegVector = sessionBegFar.subVector(sessionBegNear);
+        const sessionBegDir = sessionBegVector.normalize();
+        const sessionBegRay = new Ray(sessionBegNear, sessionBegDir);
+        
+        const axisNormal = getNormalOfPlaneWithAxis(axis, sessionBegDir).normalize();
+        const plane = new Plane(axisNormal, pivot);
+        this.#plane = plane;
+
+        const sessionBegPlanePoint = IntersectionTests.planeRayIntersection(sessionBegRay, plane);
+
+        if(sessionBegPlanePoint!==undefined){            
+            this.#hasStarted = true;
+            this.#axis = axis;
+            this.#pivot = pivot;
+            this.#plane = plane;
+            this.#sessionBegPlanePoint = sessionBegPlanePoint;
+            this.#initialScale = voxelObject.getTransformScale().copy();
+        }else{
+            this.end();
+            return;
+        }
+    }
+
+    update(
+        sessionUpdateSs: Vector2,
+        voxelObject: VoxelObject,
+        camera: Camera,
+        canvasSize: Vector2
+    ): void {
+        if(!this.#hasStarted
+        || !this.#axis
+        || !this.#pivot
+        || !this.#plane
+        || !this.#sessionBegPlanePoint
+        || !this.#initialScale){
+            this.end();
+            return;
+        }
+
+        const pivot = this.#pivot;
+        const axis = this.#axis;
+        const plane = this.#plane;        
+        const sessionBegPlanePoint = this.#sessionBegPlanePoint;
+        
+        const sessionUpdateNear = Spaces.screenToModel(sessionUpdateSs, canvasSize, 0, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView(), Matrices4.transform(voxelObject.getTransform()));
+        const sessionUpdateFar = Spaces.screenToModel(sessionUpdateSs, canvasSize, 1, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView(), Matrices4.transform(voxelObject.getTransform()));
+        const sessionUpdateVector = sessionUpdateFar.subVector(sessionUpdateNear);
+        const sessionUpdateDir = sessionUpdateVector.normalize();
+        const sessionUpdateRay = new Ray(sessionUpdateNear, sessionUpdateDir);
+        const sessionUpdatePlanePoint = IntersectionTests.planeRayIntersection(sessionUpdateRay, plane);  
+        
+        if(sessionUpdatePlanePoint===undefined){
+            this.end();
+            return;
+        }
+
+        const pivotToBegPlanePoint = sessionBegPlanePoint.subVector(pivot);
+        const pivotToUpdatePlanePoint = sessionUpdatePlanePoint.subVector(pivot);
+
+        const pivotToBegPlanePointDist = pivotToBegPlanePoint.length();
+        const pivotToUpdatePlanePointDist = pivotToUpdatePlanePoint.length(); 
+
+        if (fequal(pivotToBegPlanePointDist,0)) {
+            return;
+        }
+
+        const scaleFactor = pivotToUpdatePlanePointDist/pivotToBegPlanePointDist;
+        const newScale = this.#initialScale.copy();
+
+        if(axis==="X"){
+            newScale.x*=scaleFactor;
+        }else if(axis==="Y"){
+            newScale.y*=scaleFactor;
+        }else if(axis==="Z"){
+            newScale.z*=scaleFactor;
+        }
+        voxelObject.setTransformScale(newScale);
+    }
+
+    end(): void {
+        this.#hasStarted = false;
+        this.#axis = undefined;
+        this.#pivot = undefined;
+        this.#plane = undefined;
+        this.#sessionBegPlanePoint = undefined;
+        this.#initialScale = undefined;
+    }
+
+    hasStarted(): boolean {
+        return this.#hasStarted;
+    }
+}
+
+class ObjectTransformRotateSession implements SceneObjectTransformSession {
+    
+    #hasStarted: boolean = false;    
+    #pivot: Vector3 | undefined;
+    #plane: Plane | undefined;
+    #axis: Axis | undefined
+    #sessionBegPlanePoint: Vector3|undefined;
+    #initialRotation: Vector3|undefined;
+
+    start(
+        sessionBegSs: Vector2,
+        axis: Axis,
+        voxelObject: VoxelObject,
+        camera: Camera,
+        canvasSize: Vector2
+    ): void {        
+        const pivot = Spaces.modelToWorld(new Vector3(0,0,0), Matrices4.transform(voxelObject.getTransform()));
+        const axisNormal = getNormalFromAxis(axis).normalize();
+        const plane = new Plane(axisNormal, pivot);
+        this.#plane = plane;
+
+        const sessionBegNear = Spaces.screenToWorld(sessionBegSs, canvasSize, 0, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionBegFar = Spaces.screenToWorld(sessionBegSs, canvasSize, 1, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionBegVector = sessionBegFar.subVector(sessionBegNear);
+        const sessionBegDir = sessionBegVector.normalize();
+        const sessionBegRay = new Ray(sessionBegNear, sessionBegDir);
+        const sessionBegPlanePoint = IntersectionTests.planeRayIntersection(sessionBegRay, plane);
+
+        if(sessionBegPlanePoint!==undefined){            
+            this.#hasStarted = true;
+            this.#axis = axis;
+            this.#pivot = pivot;
+            this.#plane = plane;
+            this.#sessionBegPlanePoint = sessionBegPlanePoint;
+            this.#initialRotation = voxelObject.getTransformRotation().copy();
+        }else{
+            this.end();
+            return;
+        }
+    }
+
+    update(
+        sessionUpdateSs: Vector2,
+        voxelObject: VoxelObject,
+        camera: Camera,
+        canvasSize: Vector2
+    ): void {
+        if(!this.#hasStarted
+        || !this.#axis
+        || !this.#pivot
+        || !this.#plane
+        || !this.#sessionBegPlanePoint
+        || !this.#initialRotation){
+            this.end();
+            return;
+        }
+
+        const pivot = this.#pivot;
+        const axis = this.#axis;
+        const plane = this.#plane;        
+        const sessionBegPlanePoint = this.#sessionBegPlanePoint;
+        const axisNormal = getNormalFromAxis(axis).normalize();
+        
+        const sessionUpdateNear = Spaces.screenToWorld(sessionUpdateSs, canvasSize, 0, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionUpdateFar = Spaces.screenToWorld(sessionUpdateSs, canvasSize, 1, 1, camera.getProjectionMatrix(canvasSize), camera.getCameraView());
+        const sessionUpdateVector = sessionUpdateFar.subVector(sessionUpdateNear);
+        const sessionUpdateDir = sessionUpdateVector.normalize();
+        const sessionUpdateRay = new Ray(sessionUpdateNear, sessionUpdateDir);
+        const sessionUpdatePlanePoint = IntersectionTests.planeRayIntersection(sessionUpdateRay, plane);  
+        
+        if(sessionUpdatePlanePoint===undefined){
+            this.end();
+            return;
+        }
+
+        const pivotToBegPlanePoint = sessionBegPlanePoint.subVector(pivot);
+        const pivotToUpdatePlanePoint = sessionUpdatePlanePoint.subVector(pivot);
+
+        const pivotToBegPlanePointDir = pivotToBegPlanePoint.normalize();
+        const pivotToUpdatePlanePointDir = pivotToUpdatePlanePoint.normalize();        
+
+        const baseAngleToAdd = Math.acos( pivotToBegPlanePointDir.dotProduct(pivotToUpdatePlanePointDir)  );
+        const rotationDirection = axisNormal.dotProduct( pivotToBegPlanePointDir.crossProduct(pivotToUpdatePlanePointDir) )
+        const angleSign = rotationDirection >= 0 ? 1.0 : -1.0;
+        const angleToAdd = baseAngleToAdd * angleSign;
+        const initialMatrix = Matrices4.rotation(
+            this.#initialRotation.x,
+            this.#initialRotation.y,
+            this.#initialRotation.z
+        );
+
+        const deltaMatrix = axis === "X"
+            ? Matrices4.rotationX(angleToAdd)
+            : axis === "Y"
+                ? Matrices4.rotationY(angleToAdd)
+                : Matrices4.rotationZ(angleToAdd);
+        const newMatrix = deltaMatrix.multMatrix(initialMatrix);
+        const newRotationMatrix = Matrices4.getRotationFromMatrix(newMatrix);
+
+        voxelObject.setTransformRotation(newRotationMatrix);
+    }
+
+    end(): void {
+        this.#hasStarted = false;
+        this.#axis = undefined;
+        this.#pivot = undefined;
+        this.#plane = undefined;
+        this.#sessionBegPlanePoint = undefined;
+        this.#initialRotation = undefined;
+    }
+
+    hasStarted(): boolean {
+        return this.#hasStarted;
     }
 }

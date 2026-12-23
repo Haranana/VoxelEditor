@@ -42,16 +42,14 @@ export class Scene{
         axisBorderY: false,
         axisBorderZ: false,
     }
-
     sceneGizmosRenderOptions: SceneGizmosRenderOptions = {
         cameraControllGizmo: true, //misspelled, should be 'Control', todo fix
         objectMoveGizmo: false,
-        objectResizeGizmo: true,
+        objectResizeGizmo: false,
         objectRotateGizmo: false,
     }
     readonly sceneObjectsManager: SceneObjectsManager = new SceneObjectsManager();
-    
-    //#selectedSceneObjectId: number | null = null;
+        
     #activeVoxelObjectId: number | null = null;
     #activeCameraId: number | null = null; 
     #nextSceneObjectId: number = 0;
@@ -210,18 +208,6 @@ export class Scene{
         return {...this.sceneGizmosRenderOptions}
     }
 
-    /*
-    getSelectedSceneObject(): SceneObject | null{
-        if(this.#selectedSceneObjectId != null){
-            const objectWithSelectedObjectId : SceneObject | undefined = this.objects.get(this.#selectedSceneObjectId);
-            if(objectWithSelectedObjectId instanceof SceneObject){
-                return objectWithSelectedObjectId;
-            }            
-        }
-        return null;
-    }
-    */
-
     setActiveCameraId(newId: number) : boolean{
         if(this.objects.get(newId) instanceof Camera){
             const oldId = this.#activeCameraId;
@@ -241,18 +227,6 @@ export class Scene{
         }
         return false;
     }
-
-    /*
-    setSelectedSceneObjectId(newId: number) : boolean{
-        if(this.objects.has(newId)){
-            const oldId = this.#selectedVoxelObjectId;
-            this.#selectedSceneObjectId = newId;
-            if(oldId!==newId) this.#notifyOfChangedSelectedSo();
-            return true;
-        }
-        return false;
-    }
-    */
 
     getObjectsOfType<T extends SceneObject>(objType: abstract new (...args: any[]) => T): T[]{
         const out: T[] = [];
@@ -285,12 +259,6 @@ export class Scene{
             this.#activeCameraId = newObject.sceneId;
             this.#notifyOfChangedActiveCamera();
         }
-        /*
-        if(this.#selectedSceneObjectId == null){
-            this.#selectedSceneObjectId = newObject.sceneId;
-            this.#notifyOfChangedSelectedSo();
-        }
-        */
         return true;
     }
 
@@ -307,12 +275,6 @@ export class Scene{
             this.#activeCameraId = null;
             this.#notifyOfChangedActiveCamera();
         }
-        /*
-        if(this.#selectedSceneObjectId == id){
-            this.#selectedSceneObjectId = null;    
-            this.#notifyOfChangedSelectedSo();        
-        }
-        */
         if(this.#activeVoxelObjectId == id){
             this.#activeVoxelObjectId = null;
             this.#notifyOfChangedActiveVo();
