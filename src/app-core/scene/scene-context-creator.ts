@@ -129,12 +129,6 @@ export class SceneContextCreator{
 
     private static collectSceneViewRenderableObjects(scene: Scene, canvasSize: Vector2, camera: Camera): RenderableObject[]{
         const out: RenderableObject[] = [];
-        const isSelectedVoxelObject = (obj: SceneObject) =>{
-            if(!(obj instanceof VoxelObject )) return false;
-            if(!scene.getActiveVoxelObject()) return false;
-            if(scene.getActiveVoxelObject()!.sceneId!=obj.sceneId) return false;
-            return true;
-        }
 
         scene.getObjectsOfType(VoxelObject).forEach((obj)=>{              
             if(!obj.enabled){              

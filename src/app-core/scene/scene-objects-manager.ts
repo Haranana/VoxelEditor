@@ -50,7 +50,7 @@ export class SceneObjectsManager{
         out.screenTransform = out.screenTransform? 
         {
             ...out.screenTransform,
-            rotation: new Vector3(c.pitch, c.yaw, 0.0)
+            rotation: new Vector3(0.0, 0.0, 0.0)
         } :
         {
             anchor: new Vector2(0.8,0.8),

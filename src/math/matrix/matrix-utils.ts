@@ -103,9 +103,7 @@ export const Matrices4 = {
     return new Vector3(m.get(0,0), m.get(1,1), m.get(2,2));
   }, 
 
-  rotation(angleX: number, angleY: number, angleZ: number): Matrix4 {
-    return this.rotationZ(angleZ).multMatrix(this.rotationY(angleY)).multMatrix(this.rotationX(angleX));
-  },
+
 
   transform(t: WorldTransform){
     const objectTranslation : Matrix4 = Matrices4.translation(t.translation)
@@ -119,6 +117,10 @@ export const Matrices4 = {
     const x = Math.atan2(m.get(2,1) , m.get(2,2))
     const z = Math.atan2(m.get(1,0), m.get(0,0));
     return new Vector3(x,y,z);
+  },
+
+    rotation(angleX: number, angleY: number, angleZ: number): Matrix4 {
+    return this.rotationZ(angleZ).multMatrix(this.rotationY(angleY)).multMatrix(this.rotationX(angleX));
   },
 
   rotationX(angle: number): Matrix4 {
